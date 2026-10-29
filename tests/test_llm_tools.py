@@ -328,3 +328,102 @@ def test_leaderboard_private_empty_and_invalid_queries_do_not_generate_rp(plugin
     for value in (0, 201, True, 1.5, "all"):
         assert "整数" in asyncio.run(plugin.get_rp_leaderboard(FakeEvent(), value))
     assert plugin.database.storage_stats()["record_count"] == 0
+
+
+class FakePointsGate:
+    def __init__(self, balance=20):
+        self.balance = balance
+        self.events = []
+
+    async def points_command(self, event):
+        self.events.append(event)
+        yield event.plain_result(f"当前积分：{self.balance:g}")
+
+
+def connect_points_gate(plugin, gate):
+    metadata = types.SimpleNamespace(
+        name="astrbot_plugin_access_gate", activated=True, star_cls=gate
+    )
+    plugin.context = types.SimpleNamespace(get_all_stars=lambda: [metadata])
+    return metadata
+
+
+@pytest.mark.parametrize("balance", [0, 12.125, -1.25])
+def test_points_command_reads_current_balance_without_drawing(plugin, balance):
+    gate = FakePointsGate(balance)
+    connect_points_gate(plugin, gate)
+    event = FakeEvent(user_id="10001", platform="aiocqhttp")
+    plugin._get_today_rp_record = AsyncMock(side_effect=AssertionError("不能抽签"))
+    asyncio.run(plugin.rp(event, "积分"))
+    assert event.messages == [f"当前积分：{balance:g}"]
+    assert gate.events == [event]
+    assert event.stopped
+    plugin._get_today_rp_record.assert_not_called()
+    plugin.send_rendered_rp.assert_not_called()
+    assert plugin.database.storage_stats()["record_count"] == 0
+
+
+def test_points_command_uses_fresh_balance_and_reloaded_gate(plugin):
+    gate = FakePointsGate(20)
+    metadata = connect_points_gate(plugin, gate)
+    event = FakeEvent()
+    asyncio.run(plugin.rp(event, "积分"))
+    gate.balance = 17.88
+    asyncio.run(plugin.rp(event, "积分"))
+    metadata.star_cls = FakePointsGate(15.76)
+    asyncio.run(plugin.rp(event, "积分"))
+    assert event.messages == ["当前积分：20", "当前积分：17.88", "当前积分：15.76"]
+    assert plugin.database.storage_stats()["record_count"] == 0
+
+
+@pytest.mark.parametrize("state", ["missing", "inactive", "uninitialized", "class"])
+def test_points_command_reports_unavailable_integration(plugin, state):
+    metadata = connect_points_gate(plugin, FakePointsGate())
+    if state == "missing":
+        plugin.context.get_all_stars = list
+    elif state == "inactive":
+        metadata.activated = False
+    elif state == "class":
+        metadata.star_cls = FakePointsGate
+    else:
+        metadata.star_cls = None
+    event = FakeEvent()
+    asyncio.run(plugin.rp(event, "积分"))
+    assert event.messages == ["积分系统尚未连接，请管理员安装并启用门禁积分插件。"]
+    assert plugin.database.storage_stats()["record_count"] == 0
+
+
+def test_points_command_reports_unsupported_gate_interface(plugin):
+    connect_points_gate(plugin, types.SimpleNamespace())
+    event = FakeEvent()
+    asyncio.run(plugin.rp(event, "积分"))
+    assert "更新门禁积分插件" in event.messages[0]
+    assert plugin.database.storage_stats()["record_count"] == 0
+
+
+def test_points_command_failure_does_not_send_partial_or_internal_details(plugin):
+    async def failing(event):
+        yield event.plain_result("不完整结果")
+        raise OSError("internal-storage-detail")
+
+    connect_points_gate(plugin, types.SimpleNamespace(points_command=failing))
+    event = FakeEvent()
+    asyncio.run(plugin.rp(event, "积分"))
+    assert event.messages == ["积分查询暂时不可用，请稍后重试。"]
+    assert plugin.database.storage_stats()["record_count"] == 0
+
+
+def test_points_command_rejects_other_account_argument(plugin):
+    gate = FakePointsGate()
+    connect_points_gate(plugin, gate)
+    event = FakeEvent()
+    asyncio.run(plugin.rp(event, "积分", "other-user"))
+    assert event.messages == ["用法：/rp 积分（查询本人当前积分余额）"]
+    assert gate.events == []
+    assert plugin.database.storage_stats()["record_count"] == 0
+
+
+def test_help_includes_points_command(plugin):
+    event = FakeEvent()
+    asyncio.run(plugin.help(event))
+    assert "/rp 积分" in event.messages[0]

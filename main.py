@@ -55,7 +55,7 @@ INTRO_INFO = [
 ]
 
 
-@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.7.2")
+@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.7.3")
 class taikoRP(Star):
     """每日 RP、历史统计与可扩展宜忌内容库。"""
 
@@ -533,6 +533,7 @@ class taikoRP(Star):
         help_text = (
             "【RP 命令帮助】\n"
             "/rp　　　　　　　　查看/生成今天的运势\n"
+            "/rp 积分　　　　　 查看本人当前积分余额\n"
             "/rp 统计　　　　　 查看近 30 次波动与全部等级统计\n"
             "/rp 历史 [日期/条数] 查看某日或最近 N 条已保存记录\n"
             "/rp 排行榜 [人数]　 查看本群今日排行，默认 50，最多 200\n"
@@ -542,6 +543,46 @@ class taikoRP(Star):
         )
         await event.send(event.plain_result(help_text))
         event.stop_event()
+
+    async def rp_points(self, event: AstrMessageEvent):
+        """复用门禁的只读积分查询，不抽 RP、不领取积分、不缓存余额。"""
+        try:
+            gate = next(
+                (
+                    getattr(star, "star_cls", None)
+                    for star in self.context.get_all_stars()
+                    if getattr(star, "name", "") == "astrbot_plugin_access_gate"
+                    and getattr(star, "activated", True)
+                    and getattr(star, "star_cls", None) is not None
+                    and not isinstance(getattr(star, "star_cls", None), type)
+                ),
+                None,
+            )
+            if gate is None:
+                results = [
+                    event.plain_result(
+                        "积分系统尚未连接，请管理员安装并启用门禁积分插件。"
+                    )
+                ]
+            else:
+                query = getattr(gate, "points_command", None)
+                if not callable(query):
+                    results = [
+                        event.plain_result(
+                            "当前积分插件不支持余额查询，请管理员更新门禁积分插件。"
+                        )
+                    ]
+                else:
+                    # Forward the same sender/platform to the ledger owner;
+                    # do not duplicate its account mapping or read RP receipts.
+                    results = [result async for result in query(event)]
+                    if not results:
+                        raise RuntimeError("积分查询未返回结果")
+        except Exception:  # noqa: BLE001 - optional plugin query boundary
+            logger.exception("查询门禁积分余额失败")
+            results = [event.plain_result("积分查询暂时不可用，请稍后重试。")]
+        for result in results:
+            await event.send(result)
 
     async def rp_statistics(self, event: AstrMessageEvent):
         """绘制近 30 次 RP 折线和全历史等级数量。"""
@@ -625,6 +666,14 @@ class taikoRP(Star):
         """统一处理 /rp 及其子命令，避免命令前缀重复触发。"""
         event.stop_event()
         normalized_action = action.strip().lower()
+        if normalized_action == "积分":
+            if argument.strip():
+                await event.send(
+                    event.plain_result("用法：/rp 积分（查询本人当前积分余额）")
+                )
+                return
+            await self.rp_points(event)
+            return
         if normalized_action in {"统计", "stats"}:
             await self.rp_statistics(event)
             return

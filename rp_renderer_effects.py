@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 import random
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -472,6 +473,72 @@ class RpImageRenderer(BaseRpImageRenderer):
             )
             value_y += font.size + 7
 
+    @staticmethod
+    def credit_notice_lines(rp_data: Mapping[str, Any]) -> tuple[str, str] | None:
+        """Read an ephemeral ledger receipt; never infer a reward from RP."""
+        receipt = rp_data.get("access_gate_credit")
+        if not isinstance(receipt, Mapping):
+            return None
+        if receipt.get("date") and rp_data.get("date") and receipt["date"] != rp_data["date"]:
+            return None
+        status = receipt.get("status")
+        if not isinstance(status, str):
+            return None
+        if status == "error":
+            return "积分登记暂未确认", "请再次 /rp 重试"
+        if status not in {"awarded", "claimed"}:
+            return None
+
+        def number(value: Any) -> str:
+            if isinstance(value, bool) or not isinstance(value, (int, float, Decimal)):
+                raise ValueError("invalid credit value")
+            amount = Decimal(str(value))
+            if not amount.is_finite() or abs(amount) > Decimal("1000000000000"):
+                raise ValueError("invalid credit value")
+            return format(amount.quantize(Decimal("0.000001")), "f").rstrip("0").rstrip(".") or "0"
+
+        try:
+            balance = number(receipt.get("balance"))
+            if status == "awarded":
+                points = number(receipt.get("awarded_points"))
+                if Decimal(points) < 0:
+                    return None
+                title = f"签到积分 +{points}"
+            else:
+                title = "今日积分已领取"
+        except (ValueError, InvalidOperation):
+            return None
+        return title, f"当前积分 {balance}"
+
+    def _draw_credit_notice(
+        self, canvas: PILImage.Image, lines: tuple[str, str], top: int,
+        *, is_static: bool, status: str,
+    ) -> None:
+        """Small receipt strip below the existing fortune fields."""
+        margin = 38
+        right = canvas.width - margin
+        accent = (244, 180, 70, 255) if status == "error" else (22, 153, 104, 255)
+        if is_static:
+            fill, outline = (8, 16, 22, 236), (125, 156, 172, 180)
+            primary, secondary = (239, 249, 245, 255), (211, 225, 231, 255)
+        else:
+            fill, outline = (255, 255, 255, 224), (205, 222, 218, 230)
+            primary, secondary = (21, 104, 77, 255), (70, 88, 106, 255)
+        self._draw_surface(canvas, (margin, top, right, top + 66), 16,
+                           fill, outline, accent=accent)
+        draw = ImageDraw.Draw(canvas)
+        available = (right - margin - 64) // 2
+        for text, x, color, bold in (
+            (lines[0], margin + 24, primary, True),
+            (lines[1], canvas.width // 2 + 12, secondary, False),
+        ):
+            font, wrapped = self._adaptive_daily_font(draw, text, available, 23, 15, 2, bold=bold)
+            line_height = font.size + 4
+            text_top = top + (66 - min(2, len(wrapped)) * line_height) // 2 - 2
+            for line in wrapped[:2]:
+                draw.text((x, text_top), line, font=font, fill=color)
+                text_top += line_height
+
     def render_rp_image(
         self, rp_data: Mapping[str, Any], output_path: str | Path | None = None
     ) -> Path:
@@ -573,7 +640,11 @@ class RpImageRenderer(BaseRpImageRenderer):
             bottom_edges.append(extra_y - 18)
 
         content_bottom = max(bottom_edges, default=long_top)
+        credit_notice = self.credit_notice_lines(rp_data)
+        credit_top = max(content_bottom + 20, 472)
         height = max(520, content_bottom + 75)
+        if credit_notice:
+            height = max(height, credit_top + 121)
         size = (width, height)
         is_static = rp_value == 0
         is_rainbow = rp_value == 100
@@ -670,6 +741,12 @@ class RpImageRenderer(BaseRpImageRenderer):
                 primary,
                 spec["title_right"],
                 stroke_fill,
+            )
+
+        if credit_notice:
+            self._draw_credit_notice(
+                canvas, credit_notice, credit_top, is_static=is_static,
+                status=str(rp_data["access_gate_credit"].get("status", "")),
             )
 
         draw = ImageDraw.Draw(canvas)

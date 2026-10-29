@@ -55,7 +55,7 @@ INTRO_INFO = [
 ]
 
 
-@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.7.0")
+@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.7.1")
 class taikoRP(Star):
     """每日 RP、历史统计与可扩展宜忌内容库。"""
 
@@ -103,6 +103,9 @@ class taikoRP(Star):
             f"{labels.get(key, key)}：{value}"
             for key, value in record.get("content_fields", {}).items()
         )
+        notice = RpImageRenderer.credit_notice_lines(record)
+        if notice:
+            lines.extend(notice)
         return "\n".join(lines)
 
     async def _get_today_rp_record(self, event: AstrMessageEvent) -> dict:
@@ -732,6 +735,9 @@ class taikoRP(Star):
             f"Hi~ “{event.get_sender_name()}”\n"
             f"今日人品（RP）值：{rp_data['luck_value']}\n" + "\n".join(content_lines)
         )
+        notice = RpImageRenderer.credit_notice_lines(rp_data)
+        if notice:
+            text_msg += "\n" + "\n".join(notice)
         message_chain = []
         image_path = None
         if int(rp_data["luck_value"]) >= 50:

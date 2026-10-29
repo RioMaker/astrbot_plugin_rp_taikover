@@ -77,7 +77,9 @@ def test_absent_or_invalid_receipt_never_claims_credit(value):
     "score,status",
     [(0, "awarded"), (50, "awarded"), (100, "awarded"), (50, "claimed"), (0, "error")],
 )
-def test_credit_strip_extends_layout_without_mutating_record(tmp_path, score, status):
+def test_inline_credit_preserves_record_and_reserves_content_space(
+    tmp_path, score, status
+):
     renderer, record = data(score)
     plain = renderer.render_rp_image(record, tmp_path / "plain.png")
     record["access_gate_credit"] = receipt(status, 19 + score * 0.02, 39.02)
@@ -86,11 +88,14 @@ def test_credit_strip_extends_layout_without_mutating_record(tmp_path, score, st
     assert record == before
     with Image.open(plain) as original, Image.open(rendered) as credited:
         assert credited.width == original.width == 960
-        assert credited.height > original.height
-        assert credited.height - original.height < 140
+        if status == "error":
+            assert credited.size == original.size
+        else:
+            assert credited.height > original.height
+            assert credited.height - original.height < 100
 
 
-def test_long_fortune_and_large_negative_balance_fit_credit_strip(tmp_path):
+def test_long_fortune_and_large_negative_balance_fit_inline_credit(tmp_path):
     renderer, record = data(100)
     record["user_name"] = "很长的昵称" * 15
     record["content_fields"] = {

@@ -474,18 +474,22 @@ class RpImageRenderer(BaseRpImageRenderer):
             value_y += font.size + 7
 
     @staticmethod
-    def credit_notice_lines(rp_data: Mapping[str, Any]) -> tuple[str, str] | None:
-        """Read an ephemeral ledger receipt; never infer a reward from RP."""
+    def _credit_notice_data(rp_data: Mapping[str, Any]) -> tuple[str, str, str] | None:
+        """Validate the transient receipt once for numeric and text displays."""
         receipt = rp_data.get("access_gate_credit")
         if not isinstance(receipt, Mapping):
             return None
-        if receipt.get("date") and rp_data.get("date") and receipt["date"] != rp_data["date"]:
+        if (
+            receipt.get("date")
+            and rp_data.get("date")
+            and receipt["date"] != rp_data["date"]
+        ):
             return None
         status = receipt.get("status")
         if not isinstance(status, str):
             return None
         if status == "error":
-            return "积分登记暂未确认", "请再次 /rp 重试"
+            return status, "", ""
         if status not in {"awarded", "claimed"}:
             return None
 
@@ -495,49 +499,97 @@ class RpImageRenderer(BaseRpImageRenderer):
             amount = Decimal(str(value))
             if not amount.is_finite() or abs(amount) > Decimal("1000000000000"):
                 raise ValueError("invalid credit value")
-            return format(amount.quantize(Decimal("0.000001")), "f").rstrip("0").rstrip(".") or "0"
+            return (
+                format(amount.quantize(Decimal("0.000001")), "f")
+                .rstrip("0")
+                .rstrip(".")
+                or "0"
+            )
 
         try:
             balance = number(receipt.get("balance"))
-            if status == "awarded":
-                points = number(receipt.get("awarded_points"))
-                if Decimal(points) < 0:
-                    return None
-                title = f"签到积分 +{points}"
-            else:
-                title = "今日积分已领取"
+            points = (
+                number(receipt.get("awarded_points")) if status == "awarded" else "0"
+            )
+            if Decimal(points) < 0:
+                return None
         except (ValueError, InvalidOperation):
             return None
+        return status, balance, points
+
+    @classmethod
+    def credit_notice_lines(cls, rp_data: Mapping[str, Any]) -> tuple[str, str] | None:
+        """Keep explicit status wording for fallback and LLM text responses."""
+        data = cls._credit_notice_data(rp_data)
+        if data is None:
+            return None
+        status, balance, points = data
+        if status == "error":
+            return "积分登记暂未确认", "请再次 /rp 重试"
+        title = f"签到积分 +{points}" if status == "awarded" else "今日积分已领取"
         return title, f"当前积分 {balance}"
 
-    def _draw_credit_notice(
-        self, canvas: PILImage.Image, lines: tuple[str, str], top: int,
-        *, is_static: bool, status: str,
-    ) -> None:
-        """Small receipt strip below the existing fortune fields."""
-        margin = 38
-        right = canvas.width - margin
-        accent = (244, 180, 70, 255) if status == "error" else (22, 153, 104, 255)
-        if is_static:
-            fill, outline = (8, 16, 22, 236), (125, 156, 172, 180)
-            primary, secondary = (239, 249, 245, 255), (211, 225, 231, 255)
-        else:
-            fill, outline = (255, 255, 255, 224), (205, 222, 218, 230)
-            primary, secondary = (21, 104, 77, 255), (70, 88, 106, 255)
-        self._draw_surface(canvas, (margin, top, right, top + 66), 16,
-                           fill, outline, accent=accent)
+    @classmethod
+    def credit_notice_numbers(
+        cls, rp_data: Mapping[str, Any]
+    ) -> tuple[str, str] | None:
+        data = cls._credit_notice_data(rp_data)
+        if data is None or data[0] == "error":
+            return None
+        return data[1], data[2]
+
+    def _credit_layout(self, draw, numbers: tuple[str, str], max_width: int) -> dict:
+        """Measure the balance, raised increment and unit as one centered group."""
+        balance, increment = numbers
+        for size in range(28, 11, -1):
+            fonts = (
+                self.font(size, bold=True),
+                self.font(max(10, size * 3 // 5), bold=True),
+                self.font(max(12, size * 3 // 4)),
+            )
+            texts = (balance, f"+{increment}", "积分")
+            boxes = [
+                draw.textbbox((0, 0), text, font=font, anchor="lt")
+                for text, font in zip(texts, fonts)
+            ]
+            widths = [box[2] - box[0] for box in boxes]
+            heights = [box[3] - box[1] for box in boxes]
+            total_width = sum(widths) + 7
+            if total_width <= max_width:
+                break
+        rise = max(6, size // 3)
+        bottom = rise + heights[0]
+        positions = (
+            (0, rise),
+            (widths[0] + 3, 0),
+            (widths[0] + widths[1] + 7, bottom - heights[2]),
+        )
+        return {
+            "width": total_width,
+            "height": max(bottom, heights[1]),
+            "parts": list(zip(texts, fonts, positions)),
+        }
+
+    @staticmethod
+    def _draw_credit_notice(canvas, layout, top: int, primary, stroke_fill=None):
+        """Only numbers and the unit below the username, without a panel."""
         draw = ImageDraw.Draw(canvas)
-        available = (right - margin - 64) // 2
-        for text, x, color, bold in (
-            (lines[0], margin + 24, primary, True),
-            (lines[1], canvas.width // 2 + 12, secondary, False),
-        ):
-            font, wrapped = self._adaptive_daily_font(draw, text, available, 23, 15, 2, bold=bold)
-            line_height = font.size + 4
-            text_top = top + (66 - min(2, len(wrapped)) * line_height) // 2 - 2
-            for line in wrapped[:2]:
-                draw.text((x, text_top), line, font=font, fill=color)
-                text_top += line_height
+        left = (canvas.width - layout["width"]) // 2
+        gain_color = (
+            (125, 238, 188, 255)
+            if stroke_fill and primary[0] > 200
+            else (17, 133, 88, 255)
+        )
+        for index, (text, font, (x, y)) in enumerate(layout["parts"]):
+            draw.text(
+                (left + x, top + y),
+                text,
+                font=font,
+                anchor="lt",
+                fill=gain_color if index == 1 else primary,
+                stroke_width=2 if stroke_fill else 0,
+                stroke_fill=stroke_fill,
+            )
 
     def render_rp_image(
         self, rp_data: Mapping[str, Any], output_path: str | Path | None = None
@@ -562,6 +614,19 @@ class RpImageRenderer(BaseRpImageRenderer):
         today_width = width - side_margin - today_x
 
         measure = ImageDraw.Draw(PILImage.new("RGB", (width, 8), "white"))
+        greeting_font, greeting_lines = self._adaptive_daily_font(
+            measure, f"Hi，{user_name}", logo_size + 90, 18, 14, 2
+        )
+        greeting_top = center_y + logo_size // 2 + 12
+        numbers = self.credit_notice_numbers(rp_data)
+        credit_layout = self._credit_layout(measure, numbers, logo_size + 90) if numbers else None
+        credit_top = 0
+        if credit_layout:
+            last_line = greeting_lines[min(2, len(greeting_lines)) - 1]
+            last_top = greeting_top + (min(2, len(greeting_lines)) - 1) * (greeting_font.size + 5)
+            greeting_bottom = last_top + measure.textbbox((0, 0), last_line, font=greeting_font)[3]
+            credit_top = greeting_bottom + 10
+            long_top = max(long_top, credit_top + credit_layout["height"] + 16)
         radial_pairs = (
             ("fortune_text", "color"),
             ("advice_do", "advice_dont"),
@@ -640,11 +705,7 @@ class RpImageRenderer(BaseRpImageRenderer):
             bottom_edges.append(extra_y - 18)
 
         content_bottom = max(bottom_edges, default=long_top)
-        credit_notice = self.credit_notice_lines(rp_data)
-        credit_top = max(content_bottom + 20, 472)
         height = max(520, content_bottom + 75)
-        if credit_notice:
-            height = max(height, credit_top + 121)
         size = (width, height)
         is_static = rp_value == 0
         is_rainbow = rp_value == 100
@@ -699,10 +760,7 @@ class RpImageRenderer(BaseRpImageRenderer):
         self._center_daily_text(
             draw, width, f"RP {rp_value}", logo_top - 45, score_font, score_color, stroke_fill
         )
-        greeting_font, greeting_lines = self._adaptive_daily_font(
-            draw, f"Hi，{user_name}", logo_size + 90, 18, 14, 2
-        )
-        greeting_y = center_y + logo_size // 2 + 12
+        greeting_y = greeting_top
         for line in greeting_lines[:2]:
             self._center_daily_text(
                 draw, width, line, greeting_y, greeting_font, secondary, stroke_fill
@@ -743,11 +801,8 @@ class RpImageRenderer(BaseRpImageRenderer):
                 stroke_fill,
             )
 
-        if credit_notice:
-            self._draw_credit_notice(
-                canvas, credit_notice, credit_top, is_static=is_static,
-                status=str(rp_data["access_gate_credit"].get("status", "")),
-            )
+        if credit_layout:
+            self._draw_credit_notice(canvas, credit_layout, credit_top, primary, stroke_fill)
 
         draw = ImageDraw.Draw(canvas)
         footer_font = self.font(12, bold=True)

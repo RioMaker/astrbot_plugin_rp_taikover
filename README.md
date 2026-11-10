@@ -33,6 +33,13 @@ RP=100 使用全画布彩虹背景，RP=0 使用粗颗粒灰黑雪花屏背景�
 
 雪花颗粒可在 AstrBot 插件配置中调整：`STATIC_BLOCK_SIZE` 越大颗粒越粗，`STATIC_GLITCH_BANDS` 控制横向故障带数量。
 
+## 帮助图片
+
+面向普通用户的帮助图采用太鼓街机风格，加入可可子形象，包含每日 RP、积分、统计、历史、群排行榜及 AI 对话示例，不展示管理员命令。
+
+- [下载帮助图 PNG](resource/help/rp-help-taiko-kekezi.png)
+- [查看图片编辑提示词](resource/help/rp-help-taiko-kekezi-prompt.txt)
+
 ## LLM 工具调用（v0.7.0）
 
 插件通过 [AstrBot 官方 LLM 工具接口](https://docs.astrbot.app/dev/star/guides/ai.html) 注册以下工具。加载或重载插件后，在 AstrBot 的工具管理中确认它们已启用，并允许当前会话使用的人格调用这些工具；当前聊天模型也需要支持工具调用。

@@ -1,0 +1,66 @@
+Generation mode: built-in image_gen edit.
+Base: rp-help-taiko-v0.7.3.png
+Character references: the three user-supplied 可可子 attachments.
+
+Use case: compositing
+Asset type: Final revised Chinese help poster for the Taiko RP plugin.
+
+INPUT ROLES:
+Image 1 is the edit target: the existing red Taiko arcade-style RP help poster.
+Images 2, 3 and 4 are character identity references for 可可子 (Kekeko). Image 3 is the strongest guide to her thick-outline chibi illustration style and outfit; images 2 and 4 refine her pale green hair, warm red eyes and accessories. They are NOT posters to paste into the result.
+
+USER-REQUESTED EDIT:
+Remove the entire 管理员专用 section, including its heading, all four command cards, text and icons. Add 可可子 as a substantial, recognizable character illustration integrated into the poster. Preserve the original cheerful Taiko arcade/festival art direction and all ordinary-user help information. Produce one finished full-bleed flat poster, portrait 2:3, high resolution.
+
+IDENTITY LOCK FOR 可可子:
+Cute chibi girl with pale pistachio/light mint-green long twin tails tied high with dark pink/magenta ribbons, large rounded red-to-orange eyes, little blush marks, and a cheerful open smile. A rainbow-striped three-point crown with gold band sits on her head. Her temple has a small multicolored geometric diamond hair clip. Black-and-cyan/blue headphones rest AROUND HER NECK. She wears a white sailor-style top with red collar and sleeve trim, a large bright blue bow at the chest, yellow/gold waistband and navy skirt. Reproduce the silhouette, hair color, red eyes, rainbow crown, hair clip, headphones and clothing recognizably from the references. Do not change her to another green-haired character. Draw her holding a drumstick with a small smiling red taiko drum beside her, warmly welcoming the reader. Keep the reference's adorable 2D proportions and bold dark outlines; adapt the finish to the glossy, colorful original poster. No photo rectangle or reference-image background.
+
+LAYOUT:
+Keep the existing top title, red and blue drum mascots, rainbow, lanterns, cherry blossoms, red check pattern, wave motifs, large /rp feature panel and the four colorful user command cards in a 2×2 grid. Preserve the excellent readability of those cards; do not reduce their font size.
+Completely redesign the lower area formerly occupied by the /rp help + chat row and the admin section. Use that freed space for one roomy, attractive cream-white guidance panel: a prominent 可可子 on its left (roughly one third of panel width, visibly more substantial than the previous tiny generic robot); on its right, the /rp help command with explanation and a speech bubble containing natural-language example requests addressed to 可可子. Remove the tiny generic robot entirely. The character and speech bubble must not cover any commands.
+Below this guidance panel, place a slim 小提示 strip and the original version footer. Reflow spacing so there is no empty hole where the admin section used to be. No administrator features anywhere in this poster.
+
+ALL VISIBLE COPY (verbatim; use these lines to preserve spelling):
+太鼓 RP
+插件帮助
+每天敲一下，看看今日人品！
+
+/rp
+抽取 / 查看今日 RP
+人品值 · 今日签 · 幸运色 · 宜忌 · 太鼓建议
+同一人当天结果固定，跨群共用
+
+/rp 积分
+查看本人当前积分余额
+需启用门禁积分插件
+查询不抽签、不领积分
+
+/rp 统计
+最近 30 条 RP 折线图
+同时查看全部历史的等级数量
+
+/rp 历史 [日期/条数]
+默认最近 30 条，最多 365 条
+例：/rp 历史 7
+例：/rp 历史 2026-11-01
+
+/rp 排行榜 [人数]
+本群今日 RP 排名，仅群聊可用
+默认 50 人，最多 200 人
+例：/rp 排行榜 10
+
+/rp help
+查看指令帮助
+也可以直接对可可子说
+“可可子，帮我测一下今天的人品”
+“可可子，看看我最近的人品统计”
+需启用 AI 工具调用
+
+小提示
+按北京时间换日；历史、统计、排行不会补抽。
+[ ] 内为可选参数，可省略。
+
+TAIKO RP · v0.7.3
+
+IMPORTANT NEGATIVES:
+No 管理员专用 heading, no /rp 存储, no /rp 清理, no /rp_test, no /rp_init, no storage/database/cache/test-score features. No leftover admin icons. No < > parameter explanation because it applied only to the removed admin commands. Do not invent new commands or include any text beyond the provided copy. No watermarks. Preserve exact slash commands, spacing, digits, brackets and letter case. Text must be sharp, legible Simplified Chinese.

@@ -55,7 +55,7 @@ INTRO_INFO = [
 ]
 
 
-@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.7.3")
+@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.7.4")
 class taikoRP(Star):
     """每日 RP、历史统计与可扩展宜忌内容库。"""
 
@@ -529,20 +529,33 @@ class taikoRP(Star):
             logger.exception("taiko_rp 初始化失败")
             await event.send(event.plain_result(f"初始化失败：{exc}"))
 
+    @filter.command("rp帮助", alias={"rphelp"})
     async def help(self, event: AstrMessageEvent):
+        """发送普通用户帮助图，同时供 /rp 帮助、/rp help 入口复用。"""
+        event.stop_event()
+        image_path = self.resource_dir / "help" / "rp-help-taiko-kekezi.png"
+        try:
+            if image_path.is_file():
+                # 帮助图是随插件分发的静态资源，不能使用会删除文件的临时图片发送器。
+                await event.send(event.image_result(str(image_path.absolute())))
+                return
+            logger.warning("RP 帮助图不存在，回退到文字帮助。")
+        except Exception:  # noqa: BLE001 - platform image failures must fall back to text
+            logger.exception("发送 RP 帮助图失败，回退到文字帮助。")
+
         help_text = (
             "【RP 命令帮助】\n"
             "/rp　　　　　　　　查看/生成今天的运势\n"
             "/rp 积分　　　　　 查看本人当前积分余额\n"
             "/rp 统计　　　　　 查看近 30 次波动与全部等级统计\n"
-            "/rp 历史 [日期/条数] 查看某日或最近 N 条已保存记录\n"
+            "/rp 历史 [日期/条数] 查看已保存记录，默认 30 条，最多 365 条\n"
             "/rp 排行榜 [人数]　 查看本群今日排行，默认 50，最多 200\n"
-            "/rp 存储　　　　　 管理员查看数据库与缓存占用\n"
-            "/rp 清理 <天数>　　 管理员删除指定天数以前的数据\n"
-            "/rp help　　　　　 查看本帮助"
+            "/rp 帮助 或 /rp help 查看本帮助\n"
+            "无空格也可：/rp帮助、/rphelp\n"
+            "积分查询需启用门禁积分插件。\n"
+            "按北京时间换日；历史、统计、排行不会补抽。"
         )
         await event.send(event.plain_result(help_text))
-        event.stop_event()
 
     async def rp_points(self, event: AstrMessageEvent):
         """复用门禁的只读积分查询，不抽 RP、不领取积分、不缓存余额。"""

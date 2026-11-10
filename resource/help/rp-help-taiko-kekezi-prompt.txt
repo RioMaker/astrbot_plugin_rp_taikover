@@ -64,3 +64,23 @@ TAIKO RP · v0.7.3
 
 IMPORTANT NEGATIVES:
 No 管理员专用 heading, no /rp 存储, no /rp 清理, no /rp_test, no /rp_init, no storage/database/cache/test-score features. No leftover admin icons. No < > parameter explanation because it applied only to the removed admin commands. Do not invent new commands or include any text beyond the provided copy. No watermarks. Preserve exact slash commands, spacing, digits, brackets and letter case. Text must be sharp, legible Simplified Chinese.
+
+Revision: v0.7.4 (built-in image_gen edit of the approved v0.7.3 poster)
+
+Use case: text-localization
+Asset type: Revision of the approved Taiko RP Chinese help poster for version 0.7.4.
+Input image is the EDIT TARGET. Preserve its existing artwork, layout, colors, mascot designs, 可可子 character identity, crown, hair, outfit, gestures, all command cards and Chinese text. Make only the following requested text updates:
+
+1. In the lower-right help-command area, replace the single huge "/rp help" label with TWO equally prominent readable command badges side by side:
+"/rp 帮助"
+"/rp help"
+They are alternative commands, each its own badge. Below them, render exactly:
+"查看指令帮助"
+"无空格也可：/rp帮助、/rphelp"
+Adapt only this little label area to fit the two commands and compatibility line. The four spellings must be unambiguous, perfectly legible and preserve the slash and spaces exactly. Specifically "/rp帮助" and "/rphelp" have NO spaces. Do not merge them into one command.
+Keep the speech bubble below with the existing natural-language examples and the "需启用 AI 工具调用" label unchanged.
+
+2. Change the small bottom footer text from "TAIKO RP · v0.7.3" to exactly:
+"TAIKO RP · v0.7.4"
+
+All other content must remain visually and textually unchanged: top "太鼓 RP / 插件帮助"; daily /rp feature; points, statistics, history, leaderboard cards; 可可子 on lower left; tips; no administrator section. Do not introduce storage, cleanup or test commands. No additional characters, icons or decorations. Preserve the approved polished Taiko arcade aesthetic, strong dark outlines, vivid red/cyan/yellow palette and warm cream text panels. Preserve portrait 2:3 composition and high image clarity. Do not crop text or 可可子.

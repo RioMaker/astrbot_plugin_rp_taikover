@@ -38,6 +38,9 @@ class FakeEvent:
     def plain_result(self, text):
         return text
 
+    def image_result(self, path):
+        return ("image", path)
+
     async def send(self, message):
         self.messages.append(message)
 
@@ -98,6 +101,7 @@ def plugin(tmp_path, monkeypatch):
     try:
         main = importlib.import_module(f"{package_name}.main")
         instance = main.taikoRP.__new__(main.taikoRP)
+        instance.resource_dir = ROOT / "resource"
         instance.rank_catalog = main.RankCatalog.from_file(ROOT / "resource/ranks.json")
         instance.content_store = main.ContentStore.from_file(
             main.select_content_path(ROOT / "resource")
@@ -423,7 +427,83 @@ def test_points_command_rejects_other_account_argument(plugin):
     assert plugin.database.storage_stats()["record_count"] == 0
 
 
-def test_help_includes_points_command(plugin):
+def test_missing_help_image_falls_back_to_public_commands(plugin, tmp_path):
+    plugin.resource_dir = tmp_path / "missing-resource"
     event = FakeEvent()
     asyncio.run(plugin.help(event))
+    assert len(event.messages) == 1
+    text = event.messages[0]
+    for command in ("/rp 积分", "/rp 帮助", "/rp help", "/rp帮助", "/rphelp"):
+        assert command in text
+    for command in ("/rp 存储", "/rp 清理", "/rp_test", "/rp_init"):
+        assert command not in text
+    assert event.stopped
+    assert plugin.database.storage_stats()["record_count"] == 0
+
+
+@pytest.fixture
+def help_image(plugin, tmp_path):
+    source = ROOT / "resource/help/rp-help-taiko-kekezi.png"
+    plugin.resource_dir = tmp_path / "help-resource"
+    image = plugin.resource_dir / "help" / source.name
+    image.parent.mkdir(parents=True)
+    image.write_bytes(source.read_bytes())
+    return image
+
+
+@pytest.mark.parametrize("action", ["帮助", "help"])
+def test_spaced_help_commands_send_one_image_without_drawing(
+    plugin, help_image, action
+):
+    event = FakeEvent()
+    plugin._get_today_rp_record = AsyncMock(side_effect=AssertionError("帮助不能抽签"))
+    asyncio.run(plugin.rp(event, action))
+    assert event.messages == [("image", str(help_image.absolute()))]
+    assert event.stopped
+    plugin._get_today_rp_record.assert_not_called()
+    plugin.send_rendered_rp.assert_not_called()
+    assert plugin.database.storage_stats()["record_count"] == 0
+
+
+def test_help_preserves_bundled_image_for_repeated_requests(plugin, help_image):
+    original = help_image.read_bytes()
+    for _ in range(2):
+        event = FakeEvent()
+        asyncio.run(plugin.help(event))
+        assert event.messages == [("image", str(help_image.absolute()))]
+        assert event.stopped
+        assert help_image.read_bytes() == original
+    assert plugin.database.storage_stats()["record_count"] == 0
+
+
+@pytest.mark.parametrize("failure_stage", ["build", "send"])
+def test_help_image_failure_falls_back_to_text(
+    plugin, help_image, monkeypatch, failure_stage
+):
+    event = FakeEvent()
+    original = help_image.read_bytes()
+
+    if failure_stage == "build":
+
+        def broken_image_result(_path):
+            raise OSError("internal-image-build-error")
+
+        monkeypatch.setattr(event, "image_result", broken_image_result)
+    else:
+        original_send = event.send
+
+        async def broken_image_send(message):
+            if isinstance(message, tuple):
+                raise OSError("internal-image-send-error")
+            await original_send(message)
+
+        monkeypatch.setattr(event, "send", broken_image_send)
+
+    asyncio.run(plugin.help(event))
+    assert len(event.messages) == 1
+    assert "/rp 帮助" in event.messages[0]
     assert "/rp 积分" in event.messages[0]
+    assert "internal-image" not in event.messages[0]
+    assert event.stopped
+    assert help_image.read_bytes() == original
+    assert plugin.database.storage_stats()["record_count"] == 0

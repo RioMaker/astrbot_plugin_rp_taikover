@@ -22,8 +22,16 @@ def test_rp_subcommands_are_routed_by_one_parameterized_handler():
                 and isinstance(decorator.args[0].value, str)
             ):
                 command_handlers[decorator.args[0].value] = node
+                for keyword in decorator.keywords:
+                    if keyword.arg == "alias":
+                        for alias in ast.literal_eval(keyword.value):
+                            command_handlers[alias] = node
 
     assert "rp" in command_handlers
-    assert not any(name.startswith("rp ") or name == "rp统计" for name in command_handlers)
+    assert not any(
+        name.startswith("rp ") or name == "rp统计" for name in command_handlers
+    )
     rp_arguments = [argument.arg for argument in command_handlers["rp"].args.args]
     assert rp_arguments == ["self", "event", "action", "argument"]
+    assert command_handlers["rp帮助"].name == "help"
+    assert command_handlers["rphelp"] is command_handlers["rp帮助"]

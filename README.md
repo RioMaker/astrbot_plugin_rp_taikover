@@ -30,11 +30,13 @@
 
 ## 帮助图片
 
-从 v0.7.4 起，发送 `/rp 帮助` 或 `/rp help` 即可查看帮助图，也支持无空格写法 `/rp帮助`、`/rphelp`。四种写法共用同一张静态图片，可重复查询，不会抽取 RP。图片缺失或发送失败时会返回文字帮助。
+从 v0.7.4 起，发送 `/rp 帮助` 或 `/rp help` 即可查看帮助图，也支持无空格写法 `/rp帮助`、`/rphelp`。四种写法共用同一张静态图片，可重复查询，不会抽取 RP。
+
+v0.8.2 起优先发送预先压缩的 JPEG，保留 1024 × 1536 分辨率。每次发送的图片从 2.42 MB 减至 423 KB，无需现场转码。JPEG 缺失时改用原始 PNG。两份图片都缺失或发送失败时，直接返回文字帮助。
 
 v0.8.1 的帮助图保留太鼓街机风格，左下角用可可子手捧恒星的插画介绍「可可子宇宙」主题。图中列出每日 RP、统计、历史、群排行榜和 AI 对话示例，不展示管理员命令。切换全局主题只影响今日 RP 图，帮助图始终相同。
 
-- [下载帮助图 PNG](resource/help/rp-help-taiko-kekezi.png)
+- [发送版 JPEG](resource/help/rp-help-taiko-kekezi.jpg) · [原图 PNG](resource/help/rp-help-taiko-kekezi.png)
 - [查看图片编辑提示词](resource/help/rp-help-taiko-kekezi-prompt.txt)
 
 ## 门禁积分联动（当前已关闭）

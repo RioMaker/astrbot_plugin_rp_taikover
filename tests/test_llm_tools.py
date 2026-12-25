@@ -508,11 +508,12 @@ def test_missing_help_image_falls_back_to_public_commands(plugin, tmp_path):
 
 @pytest.fixture
 def help_image(plugin, tmp_path):
-    source = ROOT / "resource/help/rp-help-taiko-kekezi.png"
+    source = ROOT / "resource/help/rp-help-taiko-kekezi.jpg"
     plugin.resource_dir = tmp_path / "help-resource"
     image = plugin.resource_dir / "help" / source.name
     image.parent.mkdir(parents=True)
     image.write_bytes(source.read_bytes())
+    image.with_suffix(".png").write_bytes(source.with_suffix(".png").read_bytes())
     return image
 
 
@@ -528,6 +529,16 @@ def test_spaced_help_commands_send_one_image_without_drawing(
     plugin._get_today_rp_record.assert_not_called()
     plugin.send_rendered_rp.assert_not_called()
     assert plugin.database.storage_stats()["record_count"] == 0
+
+
+def test_help_uses_original_png_if_jpeg_is_missing(plugin, help_image):
+    help_image.unlink()
+    png = help_image.with_suffix(".png")
+    event = FakeEvent()
+    asyncio.run(plugin.help(event))
+    assert event.messages == [("image", str(png.absolute()))]
+    assert png.is_file()
+    assert event.stopped
 
 
 def test_help_preserves_bundled_image_for_repeated_requests(plugin, help_image):
@@ -564,7 +575,10 @@ def test_help_image_failure_falls_back_to_text(
 
         monkeypatch.setattr(event, "send", broken_image_send)
 
+    image_result = Mock(wraps=event.image_result)
+    monkeypatch.setattr(event, "image_result", image_result)
     asyncio.run(plugin.help(event))
+    image_result.assert_called_once_with(str(help_image.absolute()))
     assert len(event.messages) == 1
     assert "/rp 帮助" in event.messages[0]
     assert "/rp 统计" in event.messages[0]

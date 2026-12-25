@@ -70,7 +70,7 @@ def _migrate_legacy_theme(config: AstrBotConfig) -> None:
         logger.warning(f"taiko_rp：本次已切换主题，未能保存迁移后的配置（{exc}）")
 
 
-@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.8.1")
+@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.8.2")
 class taikoRP(Star):
     """每日 RP、历史统计与可扩展宜忌内容库。"""
 
@@ -549,10 +549,14 @@ class taikoRP(Star):
     async def help(self, event: AstrMessageEvent):
         """发送普通用户帮助图，同时供 /rp 帮助、/rp help 入口复用。"""
         event.stop_event()
-        image_path = self.resource_dir / "help" / "rp-help-taiko-kekezi.png"
+        poster = self.resource_dir / "help" / "rp-help-taiko-kekezi"
         try:
-            if image_path.is_file():
-                # 帮助图是随插件分发的静态资源，不能使用会删除文件的临时图片发送器。
+            # 优先发送预压缩的 JPEG，减少 OneBot 的 Base64 传输量。
+            # 两份都是静态资源，不能交给会删除文件的临时图片发送器。
+            for suffix in (".jpg", ".png"):
+                image_path = poster.with_suffix(suffix)
+                if not image_path.is_file():
+                    continue
                 await event.send(event.image_result(str(image_path.absolute())))
                 return
             logger.warning("RP 帮助图不存在，回退到文字帮助。")

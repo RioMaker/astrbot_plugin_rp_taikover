@@ -22,6 +22,18 @@ def renderer_and_data():
     return RpImageRenderer(resource, ranks), ranks, content
 
 
+def test_help_jpeg_is_compact_and_matches_png():
+    jpeg = ROOT / "resource/help/rp-help-taiko-kekezi.jpg"
+    png = jpeg.with_suffix(".png")
+    assert jpeg.stat().st_size < 512 * 1024
+    with Image.open(jpeg) as delivery, Image.open(png) as original:
+        assert delivery.format == "JPEG"
+        assert delivery.size == original.size
+        # 分块比较亮度，允许 JPEG 压缩误差，同时能发现只更新了原图的局部文字。
+        diff = ImageChops.difference(delivery.convert("L"), original.convert("L"))
+        assert diff.reduce(16).getextrema()[1] < 20
+
+
 def test_special_backgrounds_and_normal_image_render(tmp_path):
     renderer, ranks, content = renderer_and_data()
     paths = {}

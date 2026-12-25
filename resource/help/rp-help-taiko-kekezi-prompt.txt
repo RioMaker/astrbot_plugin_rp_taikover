@@ -1,4 +1,6 @@
 太鼓 RP 插件帮助图 v0.8.1
+插件 v0.8.2 起优先发送同名 .jpg。更新原图时，请从 PNG 同步导出原尺寸渐进式 JPEG（质量 76，4:2:0 色度采样），两份图片一起提交。
+
 生成方式为内置 image_gen 分两次编辑，最终画面文字以第二次为准。原版帮助图及旧提示词见 Git 提交 447d4ca。
 
 第一次编辑使用原版 resource/help/rp-help-taiko-kekezi.png 和 resource/background/cosmos/sun.jpg。

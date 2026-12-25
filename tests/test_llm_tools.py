@@ -4,12 +4,15 @@ import inspect
 import random
 import sys
 import types
+from collections import namedtuple
 from concurrent.futures import ThreadPoolExecutor
+from datetime import date, timedelta
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock
 
 import docstring_parser
 import pytest
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -29,6 +32,9 @@ class FakeEvent:
     def get_sender_name(self):
         return f"昵称-{self.user_id}"
 
+    def get_self_id(self):
+        return "12345678"
+
     def get_group_id(self):
         return self.group_id
 
@@ -37,6 +43,9 @@ class FakeEvent:
 
     def plain_result(self, text):
         return text
+
+    def chain_result(self, chain):
+        return chain
 
     def image_result(self, path):
         return ("image", path)
@@ -78,6 +87,9 @@ def plugin(tmp_path, monkeypatch):
     core = module("astrbot.core")
     astrbot.api = api
     api.message_components = components
+    components.Plain = str
+    components.Node = namedtuple("Node", "uin name content")
+    components.Nodes = namedtuple("Nodes", "nodes")
     api.logger = types.SimpleNamespace(
         **{
             name: lambda *_a, **_kw: None
@@ -110,6 +122,9 @@ def plugin(tmp_path, monkeypatch):
             tmp_path / "rp.db", instance.content_store
         )
         instance.database.init()
+        instance.renderer = main.RpImageRenderer(
+            instance.resource_dir, instance.rank_catalog
+        )
         instance.send_rendered_rp = AsyncMock()
         yield instance
     finally:
@@ -194,11 +209,7 @@ def test_global_theme_used_for_group_private_tool_and_preview(
         main.StarTools, "get_data_dir", lambda name: tmp_path, raising=False
     )
     monkeypatch.setattr(main, "LEGACY_DB_PATH", tmp_path / "missing.db")
-    monkeypatch.setattr(main.Comp, "Plain", str, raising=False)
     monkeypatch.setattr(main.Comp, "At", lambda qq: qq, raising=False)
-    monkeypatch.setattr(
-        FakeEvent, "chain_result", lambda self, chain: chain, raising=False
-    )
     context = types.SimpleNamespace(get_config=lambda: {"admins_id": ["admin"]})
     config = {"GLOBAL_THEME": "default", "USE_KEKEZI_BACKGROUND": True}
     instance = main.taikoRP(context, config)
@@ -304,10 +315,145 @@ def test_history_command_routes_single_date_and_recent_count(plugin):
     asyncio.run(plugin.rp(event, "历史", "2026-08-01"))
     assert "2026-08-01：RP 66" in event.messages[-1]
     assert "2026-08-02：" not in event.messages[-1]
-    asyncio.run(plugin.rp(event, "history", "1"))
+    asyncio.run(plugin.rp(event, "history", "details", "1"))
     assert "2026-08-02：RP 88" in event.messages[-1]
     assert "2026-08-01：" not in event.messages[-1]
     assert event.stopped
+
+
+@pytest.mark.parametrize(
+    "group_id, action, argument, count",
+    [
+        ("group-a", "历史", "", 30),
+        ("", "history", "2", 2),
+        ("group-a", "历史", "2026-08-08", 1),
+    ],
+)
+def test_onebot_history_sends_one_forward_with_complete_days(
+    plugin, group_id, action, argument, count
+):
+    event = FakeEvent(group_id=group_id, platform="aiocqhttp")
+    for day in range(1, 32):
+        plugin.database.insert_record_for_test(event.user_id, f"2026-08-{day:02d}", day)
+    target = argument if count == 1 else ""
+    expected = asyncio.run(plugin.get_rp_history(event, target, target, count))
+    assert not event.messages
+
+    asyncio.run(plugin.rp(event, action, "详情", argument))
+    [[forward]] = event.messages
+    assert len(forward.nodes) == count + 1
+    assert all(node.uin == event.get_self_id() for node in forward.nodes)
+    assert "\n\n".join(node.content[0] for node in forward.nodes) == expected
+    assert event.stopped
+
+
+def test_onebot_history_groups_large_queries_without_losing_records(plugin):
+    event = FakeEvent(platform="aiocqhttp")
+    for index in range(365):
+        day = date(2026, 1, 1) + timedelta(days=index)
+        plugin.database.insert_record_for_test(event.user_id, day.isoformat(), 50)
+
+    asyncio.run(plugin.rp(event, "历史", "详情", "365"))
+    [[forward]] = event.messages
+    assert len(forward.nodes) <= 100
+    text = "\n\n".join(node.content[0] for node in forward.nodes)
+    assert text.count("：RP 50 /") == 365
+    assert text == asyncio.run(plugin.get_rp_history(event, limit=365))
+
+
+@pytest.mark.parametrize(
+    "argument, notice",
+    [
+        ("", "没有已保存"),
+        ("详情", "没有已保存"),
+        ("366", "参数无效"),
+        ("2026-13", "参数无效"),
+        ("2026-02-29", "参数无效"),
+    ],
+)
+def test_onebot_history_notices_stay_plain(plugin, argument, notice):
+    event = FakeEvent(platform="aiocqhttp")
+    asyncio.run(plugin.rp(event, "历史", argument))
+    [message] = event.messages
+    assert notice in message
+    assert plugin.database.storage_stats()["record_count"] == 0
+
+
+def test_onebot_history_forward_failure_only_shows_latest_record(plugin, monkeypatch):
+    event = FakeEvent(platform="aiocqhttp")
+    plugin.database.insert_record_for_test(event.user_id, "2026-08-01", 66)
+    plugin.database.insert_record_for_test(event.user_id, "2026-08-02", 88)
+    original_send = event.send
+
+    async def fail_forward(message):
+        if isinstance(message, list):
+            raise OSError("internal-forward-error")
+        await original_send(message)
+
+    monkeypatch.setattr(event, "send", fail_forward)
+    asyncio.run(plugin.rp(event, "历史", "详情"))
+    [message] = event.messages
+    assert "合并转发失败" in message and "/rp 历史" in message
+    assert "2026-08-02：RP 88" in message
+    assert "2026-08-01" not in message and "internal-forward-error" not in message
+
+
+@pytest.mark.parametrize(
+    "platform, group, query, count, first, last",
+    [
+        ("aiocqhttp", "group-a", "", 30, "2024-02-01", "2024-03-01"),
+        ("aiocqhttp", "", "2024-02", 29, "2024-02-01", "2024-02-29"),
+        ("test", "group-b", "2", 2, "2024-02-29", "2024-03-01"),
+    ],
+)
+def test_history_sends_one_calendar_and_removes_temporary_image(
+    plugin, monkeypatch, platform, group, query, count, first, last
+):
+    event = FakeEvent(group_id=group, platform=platform)
+    for offset in range(31):
+        day = date(2024, 1, 31) + timedelta(days=offset)
+        plugin.database.insert_record_for_test(event.user_id, day.isoformat(), offset)
+    plugin.database.insert_record_for_test("other", "2024-02-14", 100)
+    render = Mock(wraps=plugin.renderer.render_history_image)
+    monkeypatch.setattr(plugin.renderer, "render_history_image", render)
+
+    def image_result(path):
+        with Image.open(path) as image:
+            assert image.format == "JPEG"
+            image.verify()
+        return ("image", path)
+
+    monkeypatch.setattr(event, "image_result", image_result)
+    asyncio.run(plugin.rp(event, "历史", query))
+    [(kind, path)] = event.messages
+    assert kind == "image" and not Path(path).exists()
+    render.assert_called_once()
+    name, records = render.call_args.args
+    assert name == event.get_sender_name()
+    assert len(records) == count
+    assert (records[0]["date"], records[-1]["date"]) == (first, last)
+    assert all(record["luck_value"] != 100 for record in records)
+    assert plugin.database.storage_stats()["record_count"] == 32
+    assert event.stopped
+
+
+@pytest.mark.parametrize("stage", ["render", "send"])
+def test_calendar_failure_uses_one_forward_and_cleans_up(plugin, monkeypatch, stage):
+    event = FakeEvent(platform="aiocqhttp")
+    plugin.database.insert_record_for_test(event.user_id, "2025-12-31", 97)
+    plugin.database.insert_record_for_test(event.user_id, "2026-01-01", 100)
+    if stage == "render":
+        monkeypatch.setattr(
+            plugin.renderer, "render_history_image", Mock(side_effect=OSError())
+        )
+    else:
+        monkeypatch.setattr(event, "image_result", Mock(side_effect=OSError()))
+    asyncio.run(plugin.rp(event, "历史"))
+    [[forward]] = event.messages
+    assert "2025-12-31：RP 97" in forward.nodes[1].content[0]
+    assert "2026-01-01：RP 100" in forward.nodes[2].content[0]
+    if stage == "send":
+        assert not Path(event.image_result.call_args.args[0]).exists()
 
 
 def test_statistics_uses_recent_30_records_and_all_history_counts(plugin):

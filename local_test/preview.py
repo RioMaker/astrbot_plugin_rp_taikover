@@ -158,6 +158,11 @@ def main() -> int:
     records, all_scores = sample_history()
     counts = count_scores_by_rank(all_scores, rank_catalog)
     generated.append(
+        renderer.render_history_image(
+            args.user_name, records, output_dir / "rp_history.jpg"
+        )
+    )
+    generated.append(
         renderer.render_statistics_image(
             args.user_name,
             records,

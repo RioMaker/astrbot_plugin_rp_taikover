@@ -13,8 +13,10 @@ from PIL import Image as PILImage
 from PIL import ImageChops, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
 
 if __package__:
+    from .rp_calendar import draw_history_calendar
     from .rp_core import RankCatalog, RankDefinition
 else:  # 兼容 local_test/preview.py 和直接运行测试
+    from rp_calendar import draw_history_calendar
     from rp_core import RankCatalog, RankDefinition
 
 
@@ -459,6 +461,31 @@ class RpImageRenderer:
             font=detail_font,
         )
         return self._save(canvas, output_path)
+
+    def render_history_image(
+        self,
+        user_name: str,
+        records: Sequence[Mapping[str, Any]],
+        output_path: str | Path | None = None,
+    ) -> Path:
+        """按自然月从旧到新拼接查询范围内的 RP 日历。"""
+        canvas = draw_history_calendar(self, user_name, records)
+        # 本地可显式导出无损预览。带四季插画的长图在聊天中用 JPEG 减小传输量。
+        if output_path and Path(output_path).suffix.lower() == ".png":
+            return self._save(canvas, output_path)
+        if output_path:
+            path = Path(output_path)
+            path.parent.mkdir(parents=True, exist_ok=True)
+        else:
+            with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as temp:
+                path = Path(temp.name)
+        try:
+            canvas.save(path, format="JPEG", quality=89, subsampling=1, optimize=True)
+        except OSError:
+            if not output_path:
+                path.unlink(missing_ok=True)
+            raise
+        return path
 
     def render_statistics_image(
         self,

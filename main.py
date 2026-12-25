@@ -1,8 +1,11 @@
 import asyncio
 import hashlib
+import math
 import random
 import time
 import urllib.request
+from calendar import monthrange
+from datetime import date
 from pathlib import Path
 
 import astrbot.api.message_components as Comp
@@ -38,6 +41,7 @@ BASE_DIR = Path(__file__).resolve().parent
 PLUGIN_DATA_DIR_NAME = "astrbot_plugin_taiko_rp"
 DB_FILENAME = "luck_records_advanced.db"
 LEGACY_DB_PATH = BASE_DIR / DB_FILENAME
+HISTORY_FORWARD_MAX_NODES = 100
 
 INTRO_INFO = [
     "小咚祈祷中...",
@@ -70,7 +74,7 @@ def _migrate_legacy_theme(config: AstrBotConfig) -> None:
         logger.warning(f"taiko_rp：本次已切换主题，未能保存迁移后的配置（{exc}）")
 
 
-@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.8.2")
+@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.9.0")
 class taikoRP(Star):
     """每日 RP、历史统计与可扩展宜忌内容库。"""
 
@@ -209,7 +213,7 @@ class taikoRP(Star):
     ) -> str:
         """查询当前发送者已保存的历史 RP 及当时的签文、幸运色、宜忌等完整内容。
 
-        对应 /rp 历史；只查询真实历史，不补抽缺失日期，不查询其他人的私人历史。
+        对应 /rp 历史 详情；只查询真实历史，不补抽缺失日期，不查询其他人的私人历史。
         指定某一天时将 start_date 和 end_date 设为同一天；日期边界包含当天。
         默认取最近 30 条记录（不是最近 30 个日历日），按日期从旧到新返回。
 
@@ -218,6 +222,18 @@ class taikoRP(Star):
             end_date(string): 结束日期 YYYY-MM-DD，留空不限上界
             limit(number): 最多返回的记录条数，1~365 的整数，默认 30
         """
+        header, records = await self._query_history(event, start_date, end_date, limit)
+        entries = [self._format_record_text(record) for record in records]
+        return "\n\n".join([header, *entries])
+
+    async def _query_history(
+        self,
+        event: AstrMessageEvent,
+        start_date: str = "",
+        end_date: str = "",
+        limit: int | str = 30,
+    ) -> tuple[str, list[dict]]:
+        """日历、详情和 AI 工具共用同一份只读历史查询与提示。"""
         try:
             records = await asyncio.to_thread(
                 self.database.get_history_records,
@@ -227,18 +243,18 @@ class taikoRP(Star):
                 limit=limit,
             )
             if not records:
-                return "所查询范围内没有已保存的 RP 记录；未补抽或生成任何记录。"
-            return (
+                return "所查询范围内没有已保存的 RP 记录；未补抽或生成任何记录。", []
+            header = (
                 f"【{event.get_sender_name()} 的 RP 历史（北京时间）】\n"
                 f"返回范围内最近 {len(records)} 条已保存记录，按日期从旧到新排列；"
-                "未抽取的日期没有记录。\n\n"
-                + "\n\n".join(self._format_record_text(record) for record in records)
+                "未抽取的日期没有记录。"
             )
+            return header, records
         except ValueError as exc:
-            return f"历史 RP 查询参数无效：{exc}"
+            return f"历史 RP 查询参数无效：{exc}", []
         except Exception:
             logger.exception("查询历史 RP 失败")
-            return "历史 RP 查询失败，请稍后重试或检查插件日志。"
+            return "历史 RP 查询失败，请稍后重试或检查插件日志。", []
 
     @filter.llm_tool(name="get_rp_statistics")
     async def get_rp_statistics(self, event: AstrMessageEvent) -> str:
@@ -567,7 +583,8 @@ class taikoRP(Star):
             "【RP 命令帮助】\n"
             "/rp　　　　　　　　查看/生成今天的运势\n"
             "/rp 统计　　　　　 查看近 30 次波动与全部等级统计\n"
-            "/rp 历史 [日期/条数] 查看已保存记录，默认 30 条，最多 365 条\n"
+            "/rp 历史 [条数/月份] 查看 RP 月历，默认 30 条，最多 365 条\n"
+            "/rp 历史 详情 [条数/月份/日期] 查看每日签文和宜忌\n"
             "/rp 排行榜 [人数]　 查看本群今日排行，默认 50，最多 200\n"
             "/rp 帮助 或 /rp help 查看本帮助\n"
             "无空格也可：/rp帮助、/rphelp\n"
@@ -639,16 +656,85 @@ class taikoRP(Star):
             logger.exception("生成 RP 统计图失败")
             await event.send(event.plain_result("RP 统计图生成失败，请检查插件日志。"))
 
-    async def rp_history(self, event: AstrMessageEvent, argument: str = ""):
-        """查看指定日期或最近 N 条已保存的完整历史内容。"""
-        argument = argument.strip()
-        if "-" in argument:
-            text = await self.get_rp_history(
-                event, start_date=argument, end_date=argument, limit=1
+    async def rp_history(
+        self, event: AstrMessageEvent, argument: str = "", detail_range: str = ""
+    ):
+        """默认发送一张月历长图，详情和原有单日查询返回完整快照。"""
+        details = argument.strip().lower() in {"详情", "details"}
+        query = (detail_range if details else argument).strip()
+        if len(query) == 7 and query[4] == "-":
+            try:
+                first = date.fromisoformat(f"{query}-01")
+                last_day = monthrange(first.year, first.month)[1]
+            except ValueError:
+                await event.send(
+                    event.plain_result(
+                        "历史 RP 查询参数无效，请使用 YYYY-MM 指定月份。"
+                    )
+                )
+                return
+            header, records = await self._query_history(
+                event, first.isoformat(), f"{query}-{last_day}", limit=31
             )
+        elif "-" in query:
+            details = True
+            header, records = await self._query_history(event, query, query, limit=1)
         else:
-            text = await self.get_rp_history(event, limit=argument or 30)
-        await event.send(event.plain_result(text))
+            header, records = await self._query_history(event, limit=query or 30)
+        if not records:
+            await event.send(event.plain_result(header))
+            return
+
+        if not details:
+            try:
+                image_path = await asyncio.to_thread(
+                    self.renderer.render_history_image, event.get_sender_name(), records
+                )
+                if await self._send_generated_image(event, image_path, "RP 月历"):
+                    return
+            except Exception:  # noqa: BLE001 - 图片不可用时仍可查看已有记录
+                logger.exception("生成 RP 月历失败")
+            if event.get_platform_name() != "aiocqhttp":
+                await event.send(
+                    event.plain_result(
+                        "RP 月历发送失败，可用 /rp 历史 详情 查看文字记录。"
+                    )
+                )
+                return
+
+        entries = [self._format_record_text(record) for record in records]
+        await self._send_history_details(event, header, entries)
+
+    async def _send_history_details(
+        self, event: AstrMessageEvent, header: str, entries: list[str]
+    ) -> None:
+        if event.get_platform_name() != "aiocqhttp":
+            await event.send(event.plain_result("\n\n".join([header, *entries])))
+            return
+
+        try:
+            # 为查询说明预留一个节点，记录较多时按整天分组。
+            per_node = math.ceil(len(entries) / (HISTORY_FORWARD_MAX_NODES - 1))
+            sections = [header]
+            sections.extend(
+                "\n\n".join(entries[i : i + per_node])
+                for i in range(0, len(entries), per_node)
+            )
+            bot_id = str(event.get_self_id())
+            nodes = [
+                Comp.Node(uin=bot_id, name="太鼓 RP", content=[Comp.Plain(section)])
+                for section in sections
+            ]
+            # OneBot 会逐个发送消息链中的组件，所有节点必须放在同一个 Nodes 中。
+            await event.send(event.chain_result([Comp.Nodes(nodes=nodes)]))
+        except Exception:  # noqa: BLE001 - 平台转发失败时避免将整段历史发到聊天中
+            logger.exception("发送 RP 历史合并转发失败")
+            if len(entries) > 1:
+                header = (
+                    "RP 历史合并转发失败，仅显示最近一条。"
+                    "可用 /rp 历史 YYYY-MM-DD 查询指定日期。"
+                )
+            await event.send(event.plain_result(f"{header}\n\n{entries[-1]}"))
 
     async def rp_leaderboard(self, event: AstrMessageEvent, limit_text: str = ""):
         """绘制本群今日排行榜，并同步已有今日 RP 的命令发起者。"""
@@ -694,7 +780,13 @@ class taikoRP(Star):
             )
 
     @filter.command("rp")
-    async def rp(self, event: AstrMessageEvent, action: str = "", argument: str = ""):
+    async def rp(
+        self,
+        event: AstrMessageEvent,
+        action: str = "",
+        argument: str = "",
+        detail_range: str = "",
+    ):
         """统一处理 /rp 及其子命令，避免命令前缀重复触发。"""
         event.stop_event()
         normalized_action = action.strip().lower()
@@ -710,7 +802,7 @@ class taikoRP(Star):
             await self.rp_statistics(event)
             return
         if normalized_action in {"历史", "history"}:
-            await self.rp_history(event, argument)
+            await self.rp_history(event, argument, detail_range)
             return
         if normalized_action in {"排行榜", "排行", "rank", "ranking"}:
             await self.rp_leaderboard(event, argument)

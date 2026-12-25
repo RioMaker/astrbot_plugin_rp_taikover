@@ -1,7 +1,6 @@
 import ast
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -32,6 +31,11 @@ def test_rp_subcommands_are_routed_by_one_parameterized_handler():
         name.startswith("rp ") or name == "rp统计" for name in command_handlers
     )
     rp_arguments = [argument.arg for argument in command_handlers["rp"].args.args]
-    assert rp_arguments == ["self", "event", "action", "argument"]
+    assert rp_arguments == ["self", "event", "action", "argument", "detail_range"]
+    assert [ast.literal_eval(arg) for arg in command_handlers["rp"].args.defaults] == [
+        "",
+        "",
+        "",
+    ]
     assert command_handlers["rp帮助"].name == "help"
     assert command_handlers["rphelp"] is command_handlers["rp帮助"]

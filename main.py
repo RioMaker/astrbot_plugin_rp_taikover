@@ -70,7 +70,7 @@ def _migrate_legacy_theme(config: AstrBotConfig) -> None:
         logger.warning(f"taiko_rp：本次已切换主题，未能保存迁移后的配置（{exc}）")
 
 
-@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.8.0")
+@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.8.1")
 class taikoRP(Star):
     """每日 RP、历史统计与可扩展宜忌内容库。"""
 
@@ -562,13 +562,12 @@ class taikoRP(Star):
         help_text = (
             "【RP 命令帮助】\n"
             "/rp　　　　　　　　查看/生成今天的运势\n"
-            "/rp 积分　　　　　 查看本人当前积分余额\n"
             "/rp 统计　　　　　 查看近 30 次波动与全部等级统计\n"
             "/rp 历史 [日期/条数] 查看已保存记录，默认 30 条，最多 365 条\n"
             "/rp 排行榜 [人数]　 查看本群今日排行，默认 50，最多 200\n"
             "/rp 帮助 或 /rp help 查看本帮助\n"
             "无空格也可：/rp帮助、/rphelp\n"
-            "积分查询需启用门禁积分插件。\n"
+            "启用「可可子宇宙」全局主题后，6 种场景随 RP 分数变化。\n"
             "按北京时间换日；历史、统计、排行不会补抽。"
         )
         await event.send(event.plain_result(help_text))

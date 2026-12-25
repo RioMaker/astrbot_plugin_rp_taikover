@@ -488,8 +488,18 @@ def test_missing_help_image_falls_back_to_public_commands(plugin, tmp_path):
     asyncio.run(plugin.help(event))
     assert len(event.messages) == 1
     text = event.messages[0]
-    for command in ("/rp 积分", "/rp 帮助", "/rp help", "/rp帮助", "/rphelp"):
+    for command in (
+        "/rp 统计",
+        "/rp 历史",
+        "/rp 排行榜",
+        "/rp 帮助",
+        "/rp help",
+        "/rp帮助",
+        "/rphelp",
+    ):
         assert command in text
+    assert "可可子宇宙" in text
+    assert "积分" not in text
     for command in ("/rp 存储", "/rp 清理", "/rp_test", "/rp_init"):
         assert command not in text
     assert event.stopped
@@ -557,7 +567,8 @@ def test_help_image_failure_falls_back_to_text(
     asyncio.run(plugin.help(event))
     assert len(event.messages) == 1
     assert "/rp 帮助" in event.messages[0]
-    assert "/rp 积分" in event.messages[0]
+    assert "/rp 统计" in event.messages[0]
+    assert "积分" not in event.messages[0]
     assert "internal-image" not in event.messages[0]
     assert event.stopped
     assert help_image.read_bytes() == original

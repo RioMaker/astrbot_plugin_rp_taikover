@@ -1,43 +1,41 @@
-Generation mode: built-in image_gen edit.
-Base: rp-help-taiko-v0.7.3.png
-Character references: the three user-supplied 可可子 attachments.
+太鼓 RP 插件帮助图 v0.8.1
+生成方式为内置 image_gen 分两次编辑，最终画面文字以第二次为准。原版帮助图及旧提示词见 Git 提交 447d4ca。
 
-Use case: compositing
-Asset type: Final revised Chinese help poster for the Taiko RP plugin.
+第一次编辑使用原版 resource/help/rp-help-taiko-kekezi.png 和 resource/background/cosmos/sun.jpg。
+保留原图的指令区域，以下为插画与版本号的编辑提示词节选。
 
-INPUT ROLES:
-Image 1 is the edit target: the existing red Taiko arcade-style RP help poster.
-Images 2, 3 and 4 are character identity references for 可可子 (Kekeko). Image 3 is the strongest guide to her thick-outline chibi illustration style and outfit; images 2 and 4 refine her pale green hair, warm red eyes and accessories. They are NOT posters to paste into the result.
+Use case: text-localization
+Asset type: Finished Simplified Chinese Taiko RP plugin help poster, portrait 2:3, full bleed.
+Image 1 is the EDIT TARGET, the current help poster. Image 2 is a character and glowing sun reference from the plugin's 可可子宇宙 theme, for the lower-left illustration only.
 
-USER-REQUESTED EDIT:
-Remove the entire 管理员专用 section, including its heading, all four command cards, text and icons. Add 可可子 as a substantial, recognizable character illustration integrated into the poster. Preserve the original cheerful Taiko arcade/festival art direction and all ordinary-user help information. Produce one finished full-bleed flat poster, portrait 2:3, high resolution.
+Edit the original poster in place. Make only two changes:
+1. In the large LOWER LEFT illustration area beside the help commands, turn the chibi 可可子 portrait into a miniature scene from 可可子宇宙. Same girl, same big smiling face, rainbow three-point crown, mint twin tails, magenta ribbons, diamond hair clip, red eyes, blue headphones around neck, sailor collar and blue bow. Replace the drumstick and small drum here with a single radiant golden miniature sun held playfully between her open hands like image 2. Use image 1's bold, clean chibi outline style. Behind her a deep indigo star field, golden curling solar flares and a few crisp star sparkles, contained within this left area. Keep her crown and face large and unobscured. Give this illustration a tidy two-line caption along its bottom inside the starry area. Bold golden yellow title, white smaller line on dark indigo, high contrast, horizontally centered. Exact text:
+全局主题 · 可可子宇宙
+启用后，6 种场景随 RP 分数变化
+2. Update the very bottom gold footer plaque to read exactly "TAIKO RP · v0.8.1" (zero dot eight dot one).
 
-IDENTITY LOCK FOR 可可子:
-Cute chibi girl with pale pistachio/light mint-green long twin tails tied high with dark pink/magenta ribbons, large rounded red-to-orange eyes, little blush marks, and a cheerful open smile. A rainbow-striped three-point crown with gold band sits on her head. Her temple has a small multicolored geometric diamond hair clip. Black-and-cyan/blue headphones rest AROUND HER NECK. She wears a white sailor-style top with red collar and sleeve trim, a large bright blue bow at the chest, yellow/gold waistband and navy skirt. Reproduce the silhouette, hair color, red eyes, rainbow crown, hair clip, headphones and clothing recognizably from the references. Do not change her to another green-haired character. Draw her holding a drumstick with a small smiling red taiko drum beside her, warmly welcoming the reader. Keep the reference's adorable 2D proportions and bold dark outlines; adapt the finish to the glossy, colorful original poster. No photo rectangle or reference-image background.
+第二次编辑使用第一次的输出作为底图。以下是最终排版和文案的完整提示词。
 
-LAYOUT:
-Keep the existing top title, red and blue drum mascots, rainbow, lanterns, cherry blossoms, red check pattern, wave motifs, large /rp feature panel and the four colorful user command cards in a 2×2 grid. Preserve the excellent readability of those cards; do not reduce their font size.
-Completely redesign the lower area formerly occupied by the /rp help + chat row and the admin section. Use that freed space for one roomy, attractive cream-white guidance panel: a prominent 可可子 on its left (roughly one third of panel width, visibly more substantial than the previous tiny generic robot); on its right, the /rp help command with explanation and a speech bubble containing natural-language example requests addressed to 可可子. Remove the tiny generic robot entirely. The character and speech bubble must not cover any commands.
-Below this guidance panel, place a slim 小提示 strip and the original version footer. Reflow spacing so there is no empty hole where the admin section used to be. No administrator features anywhere in this poster.
+Use case: text-localization
+Asset type: Final full-bleed Chinese Taiko RP plugin help poster for v0.8.1. Portrait 2:3.
+The input image is the edit target. Make one precise local design change in the FIRST ROW of the middle command grid only, below the large /rp panel and above the history and leaderboard cards.
 
-ALL VISIBLE COPY (verbatim; use these lines to preserve spelling):
+Completely remove the red coins card, including the coin icon, its heading, all its bullets and the red background. Replace that entire row of TWO small cards with ONE single full-width horizontal "/rp 统计" card. Preserve the original row height. No vertical seam, empty slot, or repeated command. The result has exactly THREE command cards, in a 1+2 layout.
+Design of wide statistics card: large colorful rising bar chart with a yellow line and dots, then "/rp 统计" in large white type with dark outlines on the LEFT turquoise-blue wave field. A sweeping curved edge between the blue field and the cream body. On the RIGHT half, two aligned blue bullets and these two lines in bold clean dark type, large and easy to read. Use the same harmonious rounded corners, strong dark outline and bright arcade finish. Exact text to print in the single card:
+/rp 统计
+最近 30 条 RP 折线图
+全部历史记录的等级分布
+
+Keep EVERY OTHER PART of the poster exactly as supplied, including the TWO side-by-side cards below with calendar and crown, all parameters and examples, the entire header art and daily /rp box, the identical lower-left adorable 可可子 with rainbow crown and glowing sun on indigo galaxy, the two-line theme caption, right command badges, chat bubble, bottom tips and version. Do not change the face, gestures, hands, sun, or hairstyle. Preserve full resolution and sharp lettering. No text about points, currency, account balances, gate plugins or rewards anywhere. No coins, no admin features, no new commands, no watermark.
+
+All unchanged copy for accurate reproduction:
 太鼓 RP
 插件帮助
 每天敲一下，看看今日人品！
-
 /rp
 抽取 / 查看今日 RP
 人品值 · 今日签 · 幸运色 · 宜忌 · 太鼓建议
 同一人当天结果固定，跨群共用
-
-/rp 积分
-查看本人当前积分余额
-需启用门禁积分插件
-查询不抽签、不领积分
-
-/rp 统计
-最近 30 条 RP 折线图
-同时查看全部历史的等级数量
 
 /rp 历史 [日期/条数]
 默认最近 30 条，最多 365 条
@@ -49,8 +47,13 @@ ALL VISIBLE COPY (verbatim; use these lines to preserve spelling):
 默认 50 人，最多 200 人
 例：/rp 排行榜 10
 
+全局主题 · 可可子宇宙
+启用后，6 种场景随 RP 分数变化
+
+/rp 帮助
 /rp help
 查看指令帮助
+无空格也可：/rp帮助、/rphelp
 也可以直接对可可子说
 “可可子，帮我测一下今天的人品”
 “可可子，看看我最近的人品统计”
@@ -59,28 +62,4 @@ ALL VISIBLE COPY (verbatim; use these lines to preserve spelling):
 小提示
 按北京时间换日；历史、统计、排行不会补抽。
 [ ] 内为可选参数，可省略。
-
-TAIKO RP · v0.7.3
-
-IMPORTANT NEGATIVES:
-No 管理员专用 heading, no /rp 存储, no /rp 清理, no /rp_test, no /rp_init, no storage/database/cache/test-score features. No leftover admin icons. No < > parameter explanation because it applied only to the removed admin commands. Do not invent new commands or include any text beyond the provided copy. No watermarks. Preserve exact slash commands, spacing, digits, brackets and letter case. Text must be sharp, legible Simplified Chinese.
-
-Revision: v0.7.4 (built-in image_gen edit of the approved v0.7.3 poster)
-
-Use case: text-localization
-Asset type: Revision of the approved Taiko RP Chinese help poster for version 0.7.4.
-Input image is the EDIT TARGET. Preserve its existing artwork, layout, colors, mascot designs, 可可子 character identity, crown, hair, outfit, gestures, all command cards and Chinese text. Make only the following requested text updates:
-
-1. In the lower-right help-command area, replace the single huge "/rp help" label with TWO equally prominent readable command badges side by side:
-"/rp 帮助"
-"/rp help"
-They are alternative commands, each its own badge. Below them, render exactly:
-"查看指令帮助"
-"无空格也可：/rp帮助、/rphelp"
-Adapt only this little label area to fit the two commands and compatibility line. The four spellings must be unambiguous, perfectly legible and preserve the slash and spaces exactly. Specifically "/rp帮助" and "/rphelp" have NO spaces. Do not merge them into one command.
-Keep the speech bubble below with the existing natural-language examples and the "需启用 AI 工具调用" label unchanged.
-
-2. Change the small bottom footer text from "TAIKO RP · v0.7.3" to exactly:
-"TAIKO RP · v0.7.4"
-
-All other content must remain visually and textually unchanged: top "太鼓 RP / 插件帮助"; daily /rp feature; points, statistics, history, leaderboard cards; 可可子 on lower left; tips; no administrator section. Do not introduce storage, cleanup or test commands. No additional characters, icons or decorations. Preserve the approved polished Taiko arcade aesthetic, strong dark outlines, vivid red/cyan/yellow palette and warm cream text panels. Preserve portrait 2:3 composition and high image clarity. Do not crop text or 可可子.
+TAIKO RP · v0.8.1

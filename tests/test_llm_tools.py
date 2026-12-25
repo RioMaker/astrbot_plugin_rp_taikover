@@ -6,7 +6,7 @@ import sys
 import types
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import docstring_parser
 import pytest
@@ -165,6 +165,61 @@ def test_command_and_tool_reuse_daily_record_and_track_new_group(plugin):
     )
     assert not new_group.stopped
     assert new_group.messages == []
+
+
+def test_legacy_theme_migrates_only_once(plugin):
+    main = sys.modules[type(plugin).__module__]
+
+    class Config(dict):
+        save_config = Mock()
+
+    config = Config(GLOBAL_THEME="default", USE_KEKEZI_BACKGROUND=False)
+    main._migrate_legacy_theme(config)
+    config.save_config.assert_not_called()
+    config["USE_KEKEZI_BACKGROUND"] = True
+    main._migrate_legacy_theme(config)
+    assert config == {"GLOBAL_THEME": "kekezi_cosmos", "USE_KEKEZI_BACKGROUND": False}
+    config["GLOBAL_THEME"] = "default"
+    main._migrate_legacy_theme(config)
+    assert config["GLOBAL_THEME"] == "default"
+    config.save_config.assert_called_once_with()
+
+
+def test_global_theme_used_for_group_private_tool_and_preview(
+    plugin, tmp_path, monkeypatch
+):
+    main = sys.modules[type(plugin).__module__]
+    monkeypatch.setattr(main.Star, "__init__", lambda self, context: None)
+    monkeypatch.setattr(
+        main.StarTools, "get_data_dir", lambda name: tmp_path, raising=False
+    )
+    monkeypatch.setattr(main, "LEGACY_DB_PATH", tmp_path / "missing.db")
+    monkeypatch.setattr(main.Comp, "Plain", str, raising=False)
+    monkeypatch.setattr(main.Comp, "At", lambda qq: qq, raising=False)
+    monkeypatch.setattr(
+        FakeEvent, "chain_result", lambda self, chain: chain, raising=False
+    )
+    context = types.SimpleNamespace(get_config=lambda: {"admins_id": ["admin"]})
+    config = {"GLOBAL_THEME": "default", "USE_KEKEZI_BACKGROUND": True}
+    instance = main.taikoRP(context, config)
+    renderer = instance.renderer
+    renderer._kekezi_background = Mock(wraps=renderer._kekezi_background)
+    group = FakeEvent()
+    private = FakeEvent(user_id="user-2", group_id="")
+    admin = FakeEvent(user_id="admin", group_id="group-b")
+    asyncio.run(instance.rp(group))
+    record = instance.database.get_today_record(group.user_id)
+    asyncio.run(instance.get_today_rp(private))
+    asyncio.run(instance.rp_test(admin, 100))
+    assert renderer._kekezi_background.call_count == 3
+    for event in (group, private, admin):
+        assert event.messages[-1][0] == "image"
+    config["GLOBAL_THEME"] = "default"
+    asyncio.run(instance.rp(group))
+    assert renderer._kekezi_background.call_count == 3
+    assert group.messages[-1][0] == "image"
+    assert instance.database.get_today_record(group.user_id) == record
+    assert instance.database.get_today_record(admin.user_id) is None
 
 
 def test_concurrent_daily_requests_share_one_record(plugin):

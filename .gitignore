@@ -201,6 +201,11 @@ __marimo__/
 # Local RP layout experiments
 local_test/layout_lab_output/
 
+# 插画原稿和早期草图仅本地留存，插件使用同尺寸的 JPEG。
+/resource/background/cosmos/*.png
+/resource/background/kekezi-orb.png
+/resource/background/kekezi-orb-prompt.txt
+
 # 本地环境和凭据。仅提交不含真实值的示例模板。
 .env
 *.env

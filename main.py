@@ -55,13 +55,29 @@ INTRO_INFO = [
 ]
 
 
-@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.7.5")
+def _migrate_legacy_theme(config: AstrBotConfig) -> None:
+    """AstrBot 会先补齐新键的默认值，旧开关仅在首次升级时生效。"""
+    if config.get("USE_KEKEZI_BACKGROUND") is not True:
+        return
+    if config.get("GLOBAL_THEME") in (None, RpImageRenderer.DEFAULT_THEME):
+        config["GLOBAL_THEME"] = RpImageRenderer.COSMOS_THEME
+    config["USE_KEKEZI_BACKGROUND"] = False
+    if not hasattr(config, "save_config"):
+        return
+    try:
+        config.save_config()
+    except OSError as exc:
+        logger.warning(f"taiko_rp：本次已切换主题，未能保存迁移后的配置（{exc}）")
+
+
+@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.8.0")
 class taikoRP(Star):
     """每日 RP、历史统计与可扩展宜忌内容库。"""
 
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
         self.config = config
+        _migrate_legacy_theme(config)
         self.admins_id = {
             str(value) for value in context.get_config().get("admins_id", [])
         }
@@ -160,7 +176,7 @@ class taikoRP(Star):
         """获取当前发送者的今日 RP、人品、运势及全部宜忌内容，等同于 /rp。
 
         今天尚未抽取时生成并保存；已抽取时复用原记录。按北京时间换日。
-        默认发送原有 RP 图片，同时返回真实记录供你解读；查询历史用 get_rp_history。
+        默认按全局主题发送今日 RP 图片，同时返回真实记录供你解读。查询历史用 get_rp_history。
 
         Args:
             show_image(boolean): 是否向当前会话发送 RP 图片，默认 true；仅需文字解读时用 false

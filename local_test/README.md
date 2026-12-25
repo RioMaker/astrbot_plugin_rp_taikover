@@ -22,6 +22,14 @@ python local_test/preview.py
 python local_test/preview.py --score 0 25 88 100 --user-name 小咚 --leaderboard-count 100
 ```
 
+`--theme` 与插件的「全局主题」共用选项。省略时使用 `default`，预览可可子宇宙的六个场景可运行
+
+```powershell
+python local_test/preview.py --theme kekezi_cosmos --score 0 15 35 65 88 100 --output-dir local_test/output/cosmos
+```
+
+新增主题时，在 `RpImageRenderer.THEME_RENDERERS` 注册绘制方法，并在 `_conf_schema.json` 的 `GLOBAL_THEME` 中按相同顺序补充选项、名称和说明。预览脚本自动读取已注册的主题。
+
 生成文件都放在 `local_test/output/`，该目录已设置为不纳入 Git。
 
 雪花参数可在 AstrBot 插件配置中修改：`STATIC_BLOCK_SIZE` 越大颗粒越粗，

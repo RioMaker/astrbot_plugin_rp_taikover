@@ -1,13 +1,16 @@
+import json
 import random
 from datetime import date, timedelta
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+import pytest
+from PIL import Image, ImageChops, ImageDraw, ImageStat
 
+from local_test.layout_lab import VARIANT_SIZES, VARIANTS, LayoutLab
+from local_test.preview import build_parser
 from rp_core import ContentStore, RankCatalog, count_scores_by_rank, select_content_path
+from rp_cosmos import load_sky, scene_for_score, stellar_light
 from rp_renderer_effects import RpImageRenderer
-from local_test.layout_lab import LayoutLab, VARIANTS, VARIANT_SIZES
-
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -80,6 +83,139 @@ def test_low_score_never_loads_gray_rank_icon(tmp_path):
     with Image.open(output) as image:
         assert image.width == 960
         assert image.height >= 520
+
+
+def test_global_theme_options_match_renderer_and_preview():
+    schema = json.loads((ROOT / "_conf_schema.json").read_text(encoding="utf-8"))
+    setting = schema["GLOBAL_THEME"]
+    assert setting["type"] == "string"
+    assert setting["default"] == RpImageRenderer.DEFAULT_THEME == "default"
+    assert setting["options"] == list(RpImageRenderer.THEME_RENDERERS)
+    assert (
+        len(setting["labels"]) == len(setting["subtitles"]) == len(setting["options"])
+    )
+    assert schema["USE_KEKEZI_BACKGROUND"]["invisible"] is True
+    parser = build_parser()
+    assert parser.parse_args([]).theme == "default"
+    assert parser.parse_args(["--kekezi"]).theme == "kekezi_cosmos"
+    for theme in setting["options"]:
+        assert parser.parse_args(["--theme", theme]).theme == theme
+
+
+def test_global_theme_switches_between_renders_without_changing_record(tmp_path):
+    _, ranks, content = renderer_and_data()
+    config = {}
+    renderer = RpImageRenderer(ROOT / "resource", ranks, config)
+    record = content.make_fortune(88, random.Random(88))
+    record.update(user_name="小咚", rp_id="jinya")
+    original_record = json.dumps(record)
+
+    def render(name):
+        return renderer.render_rp_image(record, tmp_path / name).read_bytes()
+
+    default = render("default.png")
+    config["USE_KEKEZI_BACKGROUND"] = True
+    assert renderer.global_theme == "kekezi_cosmos"
+    config["GLOBAL_THEME"] = "kekezi_cosmos"
+    assert render("cosmos.png") != default
+    config["GLOBAL_THEME"] = "default"
+    assert render("back.png") == default
+    assert json.dumps(record) == original_record
+    for invalid in ("unknown", "", None, True, ["kekezi_cosmos"]):
+        config["GLOBAL_THEME"] = invalid
+        assert renderer.global_theme == "default"
+    assert render("fallback.png") == default
+
+
+def test_cosmic_scene_boundaries_and_light_progression():
+    stages = [
+        (0, 0, "zero"),
+        (1, 24, "abyss"),
+        (25, 49, "ember"),
+        (50, 79, "sun"),
+        (80, 99, "neutron"),
+        (100, 100, "bang"),
+    ]
+    # 使用相同的灰阶样本独立验证逐分变化，避免把分数文字的变化误判为背景变化。
+    sample = Image.linear_gradient("L").convert("RGB")
+    for first, last, asset in stages:
+        assert load_sky(ROOT / "resource", first, 480) is not None
+        previous = -1
+        for score in range(first, last + 1):
+            assert scene_for_score(score).asset == asset
+            light = stellar_light(sample, score)
+            if score in (0, 100):
+                assert light is sample
+            brightness = ImageStat.Stat(light.convert("L")).mean[0]
+            assert brightness > previous
+            previous = brightness
+    dead = load_sky(ROOT / "resource", 0, 480)
+    burst = load_sky(ROOT / "resource", 100, 480)
+    assert ImageStat.Stat(dead.convert("L")).mean[0] < 30
+    assert ImageStat.Stat(burst.convert("L")).mean[0] > 100
+
+
+@pytest.mark.parametrize(
+    "score, cx, cy, radius",
+    [
+        (50, 517, 385, 106),
+        (88, 531, 389, 101),
+        (100, 410, 379, 105),
+    ],
+)
+def test_kekezi_rank_stays_inside_orb_when_card_grows(tmp_path, score, cx, cy, radius):
+    _, ranks, content = renderer_and_data()
+    renderer = RpImageRenderer(
+        ROOT / "resource", ranks, {"GLOBAL_THEME": "kekezi_cosmos"}
+    )
+    record = content.make_fortune(score, random.Random(score))
+    record.update(user_name="小咚", rp_id="jinya")
+    gold = renderer.render_rp_image(record, tmp_path / "gold.png")
+    record["rp_id"] = "ziya"
+    purple = renderer.render_rp_image(record, tmp_path / "purple.png")
+    record["content_fields"]["color"] = "极光紫与雨后群青" * 25
+    record["access_gate_credit"] = {
+        "status": "awarded",
+        "balance": 39.5,
+        "awarded_points": 20.5,
+    }
+    extended = renderer.render_rp_image(record, tmp_path / "extended.png")
+    with (
+        Image.open(gold) as first,
+        Image.open(purple) as second,
+        Image.open(extended) as third,
+    ):
+        # 三张独立原画中实际星体的中心，按 960 px 宽的预览图测量。
+        left, top, right, bottom = ImageChops.difference(first, second).getbbox()
+        assert abs((left + right) / 2 - cx) < 5
+        assert abs((top + bottom) / 2 - cy) < 5
+        assert cx - radius < left < cx < right < cx + radius
+        assert cy - radius < top < cy < bottom < cy + radius
+        assert third.height > second.height
+        orb = (cx - radius, cy - radius, cx + radius, cy + radius)
+        assert (
+            ImageChops.difference(second.crop(orb), third.crop(orb)).getbbox() is None
+        )
+
+
+def test_kekezi_low_score_and_missing_background(tmp_path):
+    original, ranks, content = renderer_and_data()
+    renderer = RpImageRenderer(
+        ROOT / "resource", ranks, {"GLOBAL_THEME": "kekezi_cosmos"}
+    )
+    record = content.make_fortune(25, random.Random(25))
+    record.update(user_name="小咚", rp_id="none-ji")
+
+    def fail_if_called(*_args):
+        raise AssertionError("低分光球只显示 RP 数值")
+
+    renderer._load_icon = fail_if_called
+    low = renderer.render_rp_image(record, tmp_path / "low.png")
+    renderer.resource_dir = tmp_path
+    fallback = renderer.render_rp_image(record, tmp_path / "fallback.png")
+    plain = original.render_rp_image(record, tmp_path / "plain.png")
+    assert low.read_bytes() != plain.read_bytes()
+    assert fallback.read_bytes() == plain.read_bytes()
 
 
 def test_long_lucky_color_wraps_within_canvas(tmp_path):

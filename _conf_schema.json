@@ -1,4 +1,22 @@
 {
+    "GLOBAL_THEME": {
+        "description": "全局主题",
+        "hint": "所有群聊和私聊共用此主题。切换后重新获取今日 RP 即可查看，分数、签文和积分保持不变。",
+        "type": "string",
+        "default": "default",
+        "options": ["default", "kekezi_cosmos"],
+        "labels": ["默认主题", "可可子宇宙"],
+        "subtitles": [
+            "经典布局，0 分显示雪花屏，100 分显示彩虹",
+            "随 RP 从黑洞过渡到中子星，0 分为宇宙寂灭，100 分为宇宙大爆炸"
+        ]
+    },
+    "USE_KEKEZI_BACKGROUND": {
+        "description": "兼容旧版可可子背景开关",
+        "type": "bool",
+        "invisible": true,
+        "default": false
+    },
     "CANVAS_WIDTH": {
         "description": "画布宽度",
         "hint": "",
@@ -19,13 +37,13 @@
     },
     "STATIC_BLOCK_SIZE": {
         "description": "RP=0 雪花颗粒大小",
-        "hint": "建议 8~20；数值越大，灰黑雪花颗粒越粗",
+        "hint": "仅适用于默认主题。建议 8~20，数值越大，灰黑雪花颗粒越粗",
         "type": "int",
         "default": 12
     },
     "STATIC_GLITCH_BANDS": {
         "description": "RP=0 横向故障带数量",
-        "hint": "建议 15~35；数值越大，画面撕裂效果越密集",
+        "hint": "仅适用于默认主题。建议 15~35，数值越大，画面撕裂效果越密集",
         "type": "int",
         "default": 24
     },

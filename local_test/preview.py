@@ -16,7 +16,6 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
@@ -39,7 +38,23 @@ def build_parser() -> argparse.ArgumentParser:
         default=[0, 25, 50, 100],
         help="要预览的 RP 值，可输入多个；默认生成 0、25、50、100",
     )
-    parser.add_argument("--user-name", default="本地测试用户", help="预览图中的用户名称")
+    parser.add_argument(
+        "--user-name", default="本地测试用户", help="预览图中的用户名称"
+    )
+    themes = parser.add_mutually_exclusive_group()
+    themes.add_argument(
+        "--theme",
+        choices=tuple(RpImageRenderer.THEME_RENDERERS),
+        default=RpImageRenderer.DEFAULT_THEME,
+        help="预览指定的全局主题",
+    )
+    themes.add_argument(
+        "--kekezi",
+        dest="theme",
+        action="store_const",
+        const=RpImageRenderer.COSMOS_THEME,
+        help=argparse.SUPPRESS,
+    )
     parser.add_argument(
         "--leaderboard-count",
         type=int,
@@ -123,7 +138,7 @@ def main() -> int:
     resource_dir = PROJECT_ROOT / "resource"
     rank_catalog = RankCatalog.from_file(resource_dir / "ranks.json")
     content_store = ContentStore.from_file(select_content_path(resource_dir))
-    renderer = RpImageRenderer(resource_dir, rank_catalog)
+    renderer = RpImageRenderer(resource_dir, rank_catalog, {"GLOBAL_THEME": args.theme})
     output_dir = args.output_dir.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
     rng = random.Random(args.seed)

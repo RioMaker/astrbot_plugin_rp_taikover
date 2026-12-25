@@ -2,6 +2,32 @@
 
 为 AstrBot 提供每日 Taiko RP 运势、历史波动统计、群排行榜和可维护内容库。
 
+## 今日 RP 全局主题（v0.8.0）
+
+在 AstrBot 的 **插件管理 → taiko_今日人品 → 配置 → 全局主题** 中选择主题并保存。所有群聊和私聊的 `/rp`、管理员 `/rp_test` 和 AI 生成的今日 RP 图片共用这项设置。切换后再次发送 `/rp` 即可查看同一条记录的新样式。分数、签文、积分规则、统计图、排行榜和帮助图保持不变。
+
+| 全局主题 | `GLOBAL_THEME` 保存值 | 效果 |
+| --- | --- | --- |
+| 默认主题（初始选中） | `default` | 经典横版布局，0 分为雪花屏，100 分为彩虹 |
+| 可可子宇宙 | `kekezi_cosmos` | 随 RP 切换六个宇宙场景。可可子手中的星体在 50 分及以上显示评价图标，低分显示 RP 分数 |
+
+之前开启过 `USE_KEKEZI_BACKGROUND` 的预览版配置会自动迁移到「可可子宇宙」。遇到未知主题或缺少对应场景图片时，本次出图自动使用默认主题。
+
+### 可可子宇宙
+
+| RP | 场景 |
+| --- | --- |
+| 0 | [宇宙寂灭](resource/background/cosmos/zero.jpg) |
+| 1–24 | [黑洞](resource/background/cosmos/abyss.jpg) |
+| 25–49 | [原恒星](resource/background/cosmos/ember.jpg) |
+| 50–79 | [恒星](resource/background/cosmos/sun.jpg) |
+| 80–99 | [中子星](resource/background/cosmos/neutron.jpg) |
+| 100 | [宇宙大爆炸](resource/background/cosmos/bang.jpg) |
+
+每个场景有独立的动作、表情和星体位置。1–99 分之间，曝光、色温和饱和度还会逐分变化。表格里的链接可查看无字插画。
+
+本地预览可运行 `python local_test/preview.py --theme kekezi_cosmos --score 0 15 35 65 88 100 --user-name 小咚 --output-dir local_test/output/cosmos`。
+
 ## 图片帮助（v0.7.4）
 
 发送 `/rp 帮助` 或 `/rp help` 返回可可子太鼓街机风格的帮助图，也支持无空格写法 `/rp帮助`、`/rphelp`。四种写法共用同一帮助入口，图片缺失或发送失败时回退到普通用户文字帮助。
@@ -35,7 +61,7 @@ RP 0.7.3 起支持该指令；门禁更新并重载至 2.1.1 或以上后，余�
 - `/rp_test 0~100`：管理员本地指定分数预览，不修改真实记录；
 - `/rp_init`：管理员重新初始化数据库并重载内容库。插件启动时也会自动初始化。
 
-RP=100 使用全画布彩虹背景，RP=0 使用粗颗粒灰黑雪花屏背景；特殊背景只在文字处添加局部可读性底板。RP<50 不显示灰色评价 Logo，中心区域留空。统计图中的等级名称旁直接使用对应等级小图标。
+默认样式下，RP=100 使用全画布彩虹背景，RP=0 使用粗颗粒灰黑雪花屏背景。RP<50 不显示灰色评价 Logo，中心区域留空。统计图中的等级名称旁直接使用对应等级小图标。
 
 雪花颗粒可在 AstrBot 插件配置中调整：`STATIC_BLOCK_SIZE` 越大颗粒越粗，`STATIC_GLITCH_BANDS` 控制横向故障带数量。
 
@@ -52,7 +78,7 @@ RP=100 使用全画布彩虹背景，RP=0 使用粗颗粒灰黑雪花屏背景�
 
 | 工具 | 功能与参数 |
 | --- | --- |
-| `get_today_rp` | 生成或复用当前发送者的今日 RP，返回完整文本数据；`show_image` 默认 `true`，发送原有 RP 图片，需要仅文字解读时传 `false`。 |
+| `get_today_rp` | 生成或复用当前发送者的今日 RP，返回完整文本数据。`show_image` 默认 `true`，按全局主题发送图片，需要仅文字解读时传 `false`。 |
 | `get_rp_history` | 查询当前发送者的历史完整快照；`start_date`、`end_date` 使用 `YYYY-MM-DD`，留空不限该侧日期，边界包含当天；`limit` 默认 30，范围 1–365。查单日时两个日期传相同值。 |
 | `get_rp_statistics` | 返回当前发送者最近 30 条分数及全部已保存历史的等级计数，与 `/rp 统计` 的数据范围一致。 |
 | `get_rp_leaderboard` | 返回当前群的今日排行榜；`limit` 默认 50，范围 1–200。沿用 `/rp 排行榜` 的群成员筛选与跨群登记规则。 |

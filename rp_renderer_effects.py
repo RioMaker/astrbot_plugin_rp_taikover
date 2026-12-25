@@ -2,26 +2,32 @@ from __future__ import annotations
 
 import math
 import random
+from collections.abc import Callable, Mapping
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, ClassVar
 
 from PIL import Image as PILImage
 from PIL import ImageColor, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 if __package__:
+    from .renderer_style import load_renderer_style
+    from .rp_cosmos import load_sky, scene_for_score, shade_for_text
     from .rp_renderer import RpImageRenderer as BaseRpImageRenderer
-    from .renderer_style import background_style_for_score, load_renderer_style
 else:  # 兼容 local_test/preview.py 和直接运行测试
+    from renderer_style import load_renderer_style
+    from rp_cosmos import load_sky, scene_for_score, shade_for_text
     from rp_renderer import RpImageRenderer as BaseRpImageRenderer
-    from renderer_style import background_style_for_score, load_renderer_style
 
 
 class RpImageRenderer(BaseRpImageRenderer):
     """全画布特殊效果与 D3C 横版布局渲染器。"""
 
-    DAILY_FIELD_COLORS = {
+    DEFAULT_THEME = "default"
+    COSMOS_THEME = "kekezi_cosmos"
+
+    DAILY_FIELD_COLORS: ClassVar[dict[str, tuple[int, int, int]]] = {
         "fortune_text": (221, 143, 24),
         "color": (129, 92, 222),
         "advice_do": (27, 151, 94),
@@ -34,7 +40,8 @@ class RpImageRenderer(BaseRpImageRenderer):
 
     def __init__(self, resource_dir, rank_catalog, config=None):
         super().__init__(resource_dir, rank_catalog, config)
-        config = config or {}
+        config = config if config is not None else {}
+        self._config = config
         self.renderer_style = load_renderer_style(resource_dir, config)
         typography = self.renderer_style["typography"]
         self.rp_value_font_size = int(typography["rp_value_font_size"])
@@ -591,9 +598,188 @@ class RpImageRenderer(BaseRpImageRenderer):
                 stroke_fill=stroke_fill,
             )
 
-    def render_rp_image(
-        self, rp_data: Mapping[str, Any], output_path: str | Path | None = None
-    ) -> Path:
+    def _kekezi_background(
+        self, rp_value: int, icon_id: str, width: int
+    ) -> PILImage.Image | None:
+        """各个姿势按手中星体的实际位置对齐等级图标。"""
+        scene = scene_for_score(rp_value)
+        canvas = load_sky(self.resource_dir, rp_value, width)
+        if canvas is None:
+            return None
+
+        cx, cy, size = scene.badge(*canvas.size)
+        icon = self._load_icon(icon_id, (size, size)) if rp_value >= 50 else None
+        if icon:
+            canvas.alpha_composite(icon, (cx - icon.width // 2, cy - icon.height // 2))
+        else:
+            ImageDraw.Draw(canvas).text(
+                (cx, cy),
+                f"RP {rp_value}",
+                font=self.font(round(size * 0.34), bold=True),
+                anchor="mm",
+                fill=scene.accent if rp_value == 0 else "#FFF8FF",
+                stroke_width=2,
+                stroke_fill="#05020E",
+            )
+        return canvas
+
+    def _render_cosmos(self, rp_data: Mapping[str, Any]) -> PILImage.Image | None:
+        """左右两列避开双手。用户名、积分和长文只向插画下方延伸。"""
+        score = int(rp_data["luck_value"])
+        icon_id = str(rp_data.get("rp_id") or self.rank_catalog.for_score(score).icon)
+        art = self._kekezi_background(score, icon_id, max(960, self.canvas_width))
+        if art is None:
+            return None
+        width, top = art.size
+        fields, labels = self._daily_fields(rp_data)
+        scene = scene_for_score(score)
+        ink = (226, 226, 235) if score == 0 else (250, 250, 255)
+        shadow = (1, 2, 11)
+        measure = ImageDraw.Draw(art)
+        items = []
+        placed = set()
+        pairs = (
+            ("fortune_text", "color"),
+            ("advice_do", "advice_dont"),
+            ("taiko_bpm", "taiko_stars"),
+            ("taiko_advice", "today_events"),
+        )
+        for row, pair in enumerate(pairs):
+            for side, field in enumerate(pair):
+                if field not in fields:
+                    continue
+                bottom = row == 3
+                span = round(width * (0.32 if bottom else 0.23))
+                text = fields[field]
+                if field in {"taiko_bpm", "taiko_stars"}:
+                    text = text.replace("：", "\n", 1)
+                # 只差几个字时适当缩小字号，避免最后一个字单独占一行。
+                single = (
+                    "\n" not in text
+                    and measure.textlength(text, font=self.font(20, bold=True)) <= span
+                )
+                font, lines = self._adaptive_daily_font(
+                    measure,
+                    text,
+                    span,
+                    23 if bottom else 25,
+                    18,
+                    1 if single else 2,
+                    bold=True,
+                )
+                if not bottom and len(lines) > 2:
+                    continue
+                x = round(width * (0.185 if bottom else 0.14))
+                y = top + 34 if bottom else round(top * (0.218 + row * 0.21))
+                items.append((field, x if side == 0 else width - x, y, font, lines))
+                placed.add(field)
+
+        name = f"Hi，{rp_data.get('user_name') or '???'}"
+        name_font, name_lines = self._adaptive_daily_font(
+            measure, name, width // 4, 24, 15, 2, bold=True
+        )
+        numbers = self.credit_notice_numbers(rp_data)
+        credit = self._credit_layout(measure, numbers, width // 4) if numbers else None
+        credit_y = top + 57 + len(name_lines) * (name_font.size + 5)
+        date_y = credit_y + (credit["height"] + 15 if credit else 8)
+        end = max(
+            [date_y + 25]
+            + [y + 26 + len(lines) * (font.size + 5) for _, _, y, font, lines in items]
+        )
+        for field in fields:
+            if field in placed:
+                continue
+            font, lines = self._adaptive_daily_font(
+                measure, fields[field], width - 80, 23, 18, 3, bold=True
+            )
+            items.append((field, width // 2, end + 20, font, lines))
+            end += 48 + len(lines) * (font.size + 5)
+
+        canvas = PILImage.new("RGBA", (width, end + 6), scene.night)
+        canvas.paste(shade_for_text(art, scene))
+        draw = ImageDraw.Draw(canvas)
+        label_font = self.font(19, bold=True)
+        for field, x, y, font, lines in items:
+            label = labels[field]
+            accent = scene.accent
+            if score == 100:
+                rgb = self.DAILY_FIELD_COLORS.get(field, (148, 183, 239))
+                accent = tuple(146 + round(channel * 0.45) for channel in rgb)
+            label_half = round(measure.textlength(label, font=label_font) / 2)
+            for sign in (-1, 1):
+                dx = x + sign * (label_half + 16)
+                draw.polygon(
+                    [
+                        (dx, y - 5),
+                        (dx + 2, y - 1),
+                        (dx + 6, y),
+                        (dx + 2, y + 1),
+                        (dx, y + 5),
+                        (dx - 2, y + 1),
+                        (dx - 6, y),
+                        (dx - 2, y - 1),
+                    ],
+                    accent,
+                )
+                draw.line((dx, y, dx + sign * 26, y), fill=accent)
+            draw.text(
+                (x, y),
+                label,
+                font=label_font,
+                fill=accent,
+                anchor="mm",
+                stroke_width=1,
+                stroke_fill=shadow,
+            )
+            for i, line in enumerate(lines):
+                draw.text(
+                    (x, y + 34 + i * (font.size + 5)),
+                    line,
+                    font=font,
+                    fill=ink,
+                    anchor="mm",
+                    stroke_width=1,
+                    stroke_fill=shadow,
+                )
+
+        if score >= 50:
+            draw.text(
+                (width // 2, top + 5),
+                f"RP {score}",
+                font=self.font(48, bold=True),
+                anchor="mm",
+                fill=ink,
+                stroke_width=3,
+                stroke_fill=scene.night,
+            )
+        draw.text(
+            (width // 2, top + (38 if score >= 50 else 25)),
+            scene.name,
+            font=self.font(19 if score >= 50 else 36, bold=True),
+            fill=scene.accent,
+            anchor="mm",
+        )
+        for i, line in enumerate(name_lines):
+            draw.text(
+                (width // 2, top + 65 + i * (name_font.size + 5)),
+                line,
+                font=name_font,
+                fill=ink,
+                anchor="mm",
+            )
+        if credit:
+            self._draw_credit_notice(canvas, credit, credit_y, ink, shadow)
+        date = str(rp_data.get("date") or datetime.now().date()).replace("-", ".")
+        draw.text(
+            (width // 2, date_y),
+            date,
+            font=self.font(16, bold=True),
+            fill=scene.accent,
+            anchor="mm",
+        )
+        return canvas
+
+    def _render_default(self, rp_data: Mapping[str, Any]) -> PILImage.Image:
         rp_value = int(rp_data["luck_value"])
         rank = self.rank_catalog.for_score(rp_value)
         icon_id = str(rp_data.get("rp_id") or rank.icon)
@@ -802,7 +988,9 @@ class RpImageRenderer(BaseRpImageRenderer):
             )
 
         if credit_layout:
-            self._draw_credit_notice(canvas, credit_layout, credit_top, primary, stroke_fill)
+            self._draw_credit_notice(
+                canvas, credit_layout, credit_top, primary, stroke_fill
+            )
 
         draw = ImageDraw.Draw(canvas)
         footer_font = self.font(12, bold=True)
@@ -811,8 +999,12 @@ class RpImageRenderer(BaseRpImageRenderer):
         version_text = f"CONTENT V{int(rp_data.get('content_schema_version', 1))}"
         version_box = draw.textbbox((0, 0), version_text, font=footer_font)
         draw.text(
-            (32, footer_y), footer_left, font=footer_font, fill=secondary,
-            stroke_width=2 if stroke_fill else 0, stroke_fill=stroke_fill,
+            (32, footer_y),
+            footer_left,
+            font=footer_font,
+            fill=secondary,
+            stroke_width=2 if stroke_fill else 0,
+            stroke_fill=stroke_fill,
         )
         draw.text(
             (width - 32 - (version_box[2] - version_box[0]), footer_y),
@@ -822,4 +1014,34 @@ class RpImageRenderer(BaseRpImageRenderer):
             stroke_width=2 if stroke_fill else 0,
             stroke_fill=stroke_fill,
         )
+        return canvas
+
+    # 键与 _conf_schema.json 的 GLOBAL_THEME.options 一致。缺少主题资源时返回 None。
+    THEME_RENDERERS: ClassVar[
+        dict[str, Callable[[RpImageRenderer, Mapping[str, Any]], PILImage.Image | None]]
+    ] = {
+        DEFAULT_THEME: _render_default,
+        COSMOS_THEME: _render_cosmos,
+    }
+
+    @property
+    def global_theme(self) -> str:
+        """每次出图读取插件配置，群聊、私聊和工具调用共享同一主题。"""
+        if (
+            "GLOBAL_THEME" not in self._config
+            and self._config.get("USE_KEKEZI_BACKGROUND") is True
+        ):
+            return self.COSMOS_THEME
+        theme = self._config.get("GLOBAL_THEME")
+        if isinstance(theme, str) and theme in self.THEME_RENDERERS:
+            return theme
+        return self.DEFAULT_THEME
+
+    def render_rp_image(
+        self, rp_data: Mapping[str, Any], output_path: str | Path | None = None
+    ) -> Path:
+        render = self.THEME_RENDERERS[self.global_theme]
+        canvas = render(self, rp_data)
+        if canvas is None:
+            canvas = self._render_default(rp_data)
         return self._save(canvas, output_path)

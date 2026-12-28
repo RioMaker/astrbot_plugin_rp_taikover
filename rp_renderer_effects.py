@@ -12,29 +12,34 @@ from PIL import Image as PILImage
 from PIL import ImageColor, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 if __package__:
-    from . import rp_cosmos, rp_kekezi, rp_summer, rp_winter
+    from . import rp_cosmos, rp_kekezi, rp_spring, rp_summer, rp_themes, rp_winter
     from .renderer_style import load_renderer_style
     from .rp_core import CHINA_TZ
     from .rp_renderer import RpImageRenderer as BaseRpImageRenderer
 else:  # 兼容 local_test/preview.py 和直接运行测试
     import rp_cosmos
     import rp_kekezi
+    import rp_spring
     import rp_summer
+    import rp_themes
     import rp_winter
     from renderer_style import load_renderer_style
     from rp_core import CHINA_TZ
     from rp_renderer import RpImageRenderer as BaseRpImageRenderer
 
-Scene = rp_cosmos.CosmicScene | rp_winter.WinterScene | rp_summer.SummerScene
+Scene = rp_cosmos.CosmicScene | rp_kekezi.SeasonalScene
 
 
 class RpImageRenderer(BaseRpImageRenderer):
     """全画布特殊效果与 D3C 横版布局渲染器。"""
 
-    DEFAULT_THEME = "default"
-    COSMOS_THEME = "kekezi_cosmos"
-    WINTER_THEME = "kekezi_winter"
-    SUMMER_THEME = "kekezi_summer"
+    DEFAULT_THEME = rp_themes.DEFAULT
+    COSMOS_THEME = rp_themes.COSMOS
+    WINTER_THEME = rp_themes.WINTER
+    SUMMER_THEME = rp_themes.SUMMER
+    SPRING_TRAIN_THEME = rp_themes.SPRING_TRAIN
+    SPRING_GARDEN_THEME = rp_themes.SPRING_GARDEN
+    SPRING_RABBIT_THEME = rp_themes.SPRING_RABBIT
 
     DAILY_FIELD_COLORS: ClassVar[dict[str, tuple[int, int, int]]] = {
         "fortune_text": (221, 143, 24),
@@ -649,6 +654,24 @@ class RpImageRenderer(BaseRpImageRenderer):
             rp_data, rp_summer.scene_for_score(int(rp_data["luck_value"]))
         )
 
+    def _render_train(self, rp_data: Mapping[str, Any]) -> PILImage.Image | None:
+        return self._render_kekezi(
+            rp_data,
+            rp_spring.scene_for_score(rp_spring.TRAIN, int(rp_data["luck_value"])),
+        )
+
+    def _render_garden(self, rp_data: Mapping[str, Any]) -> PILImage.Image | None:
+        return self._render_kekezi(
+            rp_data,
+            rp_spring.scene_for_score(rp_spring.GARDEN, int(rp_data["luck_value"])),
+        )
+
+    def _render_rabbit(self, rp_data: Mapping[str, Any]) -> PILImage.Image | None:
+        return self._render_kekezi(
+            rp_data,
+            rp_spring.scene_for_score(rp_spring.RABBIT, int(rp_data["luck_value"])),
+        )
+
     def _render_kekezi(
         self, rp_data: Mapping[str, Any], scene: Scene
     ) -> PILImage.Image | None:
@@ -1072,6 +1095,9 @@ class RpImageRenderer(BaseRpImageRenderer):
         COSMOS_THEME: _render_cosmos,
         WINTER_THEME: _render_winter,
         SUMMER_THEME: _render_summer,
+        SPRING_TRAIN_THEME: _render_train,
+        SPRING_GARDEN_THEME: _render_garden,
+        SPRING_RABBIT_THEME: _render_rabbit,
     }
 
     @property
@@ -1095,7 +1121,9 @@ class RpImageRenderer(BaseRpImageRenderer):
         theme: str | None = None,
     ) -> Path:
         """显式主题只供本次绘制使用，不修改共享配置或当天记录。"""
-        render = self.THEME_RENDERERS[theme if theme is not None else self.global_theme]
+        if theme is None:
+            theme = rp_themes.draw_theme(self._config, self.global_theme)
+        render = self.THEME_RENDERERS[theme]
         canvas = render(self, rp_data)
         if canvas is None:
             canvas = self._render_default(rp_data)

@@ -41,7 +41,13 @@ python local_test/preview.py --theme kekezi_winter --score 0 15 49 50 60 70 80 9
 python local_test/preview.py --theme kekezi_summer --score 0 16 42 50 66 77 88 93 99 100 --user-name 小咚 --output-dir local_test/output/summer
 ```
 
-新增主题时，在 `RpImageRenderer.THEME_RENDERERS` 注册绘制方法，在 `main.py` 的 `RP_THEMES` 中添加聊天代号和显示名称，并在 `_conf_schema.json` 的 `GLOBAL_THEME` 中按相同顺序补充选项、名称和说明。预览脚本自动读取已注册的主题。
+预览春季三套主题可运行以下命令。将 `kekezi_spring_train` 换成 `kekezi_spring_garden` 或 `kekezi_spring_rabbit` 分别查看花园和樱饼兔，输出目录也要相应修改。
+
+```powershell
+python local_test/preview.py --theme kekezi_spring_train --score 0 16 42 50 66 77 88 93 99 100 --user-name 小咚 --output-dir local_test/output/train
+```
+
+新增主题时，在 `RpImageRenderer.THEME_RENDERERS` 注册绘制方法，在 `rp_themes.py` 的 `RP_THEMES` 中添加聊天代号和显示名称，并在 `_conf_schema.json` 的 `GLOBAL_THEME` 中按相同顺序补充选项、名称和说明。预览脚本自动读取已注册的主题。管理页缩略图放在 `pages/themes/art/`，在同级的 `style.css` 中按主题键登记背景图。
 
 生成文件都放在 `local_test/output/`，该目录已设置为不纳入 Git。
 

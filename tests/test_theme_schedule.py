@@ -1,0 +1,210 @@
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest.mock import Mock
+
+import pytest
+from PIL import Image
+
+import rp_spring
+import rp_themes as themes
+from rp_core import CHINA_TZ, RankCatalog
+from rp_renderer_effects import RpImageRenderer
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def at(stamp):
+    return datetime.fromisoformat(stamp).replace(tzinfo=CHINA_TZ)
+
+
+def event(start="12-25T00:00", end="12-25T23:59", **extra):
+    return {
+        "name": "圣诞节",
+        "start": start,
+        "end": end,
+        "repeat": "yearly",
+        "enabled": True,
+        "themes": [themes.COSMOS],
+        **extra,
+    }
+
+
+@pytest.mark.parametrize("year", [2025, 2026, 2027, 2028, 2032])
+def test_solar_term_transitions_are_exact_instants_in_china(year):
+    starts = themes.season_starts(year)
+    previous = "winter"
+    for (season, moment), month in zip(starts.items(), [2, 5, 8, 11], strict=True):
+        assert (moment.year, moment.month, moment.tzinfo) == (year, month, CHINA_TZ)
+        assert themes.season_at(moment - timedelta(seconds=1)) == previous
+        assert (
+            themes.season_at(moment.astimezone(timezone(timedelta(hours=-7)))) == season
+        )
+        previous = season
+    assert themes.season_at(at(f"{year}-01-01")) == "winter"
+    assert themes.season_at(at(f"{year}-12-31")) == "winter"
+
+
+def test_default_pools_and_global_fallback():
+    plan = themes.default_plan()
+    assert themes.season_starts(2026)["spring"] == at("2026-02-04T04:02:08")
+    for month, pool in [
+        (3, list(themes.SPRING)),
+        (6, [themes.SUMMER]),
+        (9, [themes.COSMOS]),
+        (12, [themes.WINTER]),
+    ]:
+        now = at(f"2026-{month:02d}-15")
+        assert themes.resolve(plan, True, themes.COSMOS, now)["themes"] == pool
+        assert themes.resolve(plan, False, themes.COSMOS, now)["themes"] == [
+            themes.COSMOS
+        ]
+    plan["seasons"]["winter"].clear()
+    assert (
+        themes.resolve(plan, True, themes.DEFAULT, at("2026-01-15"))["source"]
+        == "global"
+    )
+    assert themes.read_plan({})["seasons"]["winter"] == [themes.WINTER]
+
+
+def test_event_priority_inclusive_minutes_and_one_time_expiry():
+    plan = themes.default_plan()
+    contest = event(
+        "2027-12-24T09:30",
+        "2027-12-25T19:30",
+        repeat="once",
+        themes=[themes.SUMMER, themes.DEFAULT],
+    )
+    plan["events"] = [contest, event()]
+    plan = themes.validate_plan(plan)
+
+    def pick(stamp, enabled=True):
+        return themes.resolve(plan, enabled, themes.SPRING_GARDEN, at(stamp))["themes"]
+
+    assert pick("2027-12-24T09:29:59") == [themes.WINTER]
+    assert pick("2027-12-24T09:30") == contest["themes"]
+    assert pick("2027-12-25T19:30:59") == contest["themes"]
+    assert pick("2027-12-25T19:31") == [themes.COSMOS]
+    assert pick("2027-12-25T12:00", False) == [themes.SPRING_GARDEN]
+    assert pick("2028-12-24T12:00") == [themes.WINTER]
+    assert pick("2028-12-25T12:00") == [themes.COSMOS]
+    plan["events"][0]["enabled"] = False
+    assert pick("2027-12-25T12:00") == [themes.COSMOS]
+
+
+@pytest.mark.parametrize(
+    "stamp,active",
+    [
+        ("2026-12-30T23:59", False),
+        ("2026-12-31T23:59", True),
+        ("2027-01-01T00:00", True),
+        ("2027-01-02T02:00:59", True),
+        ("2027-01-02T02:01", False),
+        ("2027-07-06T12:00", False),
+        ("2027-12-31T23:59", True),
+        ("2028-02-29T12:00", True),
+        ("2029-02-28T12:00", False),
+        ("2029-03-01T12:00", False),
+    ],
+)
+def test_yearly_cross_year_and_leap_day(stamp, active):
+    plan = themes.default_plan()
+    plan["events"] = [
+        event("12-31T12:00", "01-02T02:00"),
+        event("02-29T00:00", "02-29T23:59"),
+    ]
+    result = themes.resolve(themes.validate_plan(plan), True, themes.DEFAULT, at(stamp))
+    assert (result["source"] == "event") == active
+
+
+@pytest.mark.parametrize(
+    "patch",
+    [
+        {"themes": []},
+        {"themes": ["unknown"]},
+        {"themes": [["default"]]},
+        {"name": "  "},
+        {"repeat": "monthly"},
+        {"enabled": 1},
+        {"start": "02-30T00:00"},
+        {"end": "12-25T24:00"},
+        {"end": "12-25T13:90"},
+        {"end": "12-25T00:00:00"},
+        {"start": "12-25T19:00", "end": "12-25T18:00"},
+        {"repeat": "once", "start": "2028-01-01T12:00", "end": "2027-12-31T12:00"},
+        {"repeat": "once", "start": "2027-02-29T00:00", "end": "2028-02-29T23:59"},
+    ],
+)
+def test_invalid_event_is_rejected(patch):
+    plan = themes.default_plan()
+    plan["events"] = [event(**patch)]
+    with pytest.raises(ValueError):
+        themes.validate_plan(plan)
+
+
+def test_renderer_picks_again_per_request_and_manual_choice_wins(monkeypatch):
+    resource = ROOT / "resource"
+    plan = themes.default_plan()
+    pair = [themes.SPRING_RABBIT, themes.SPRING_GARDEN]
+    plan["seasons"] = {k: [*pair, pair[0]] for k in themes.TERMS}
+    config = {
+        "GLOBAL_THEME": themes.COSMOS,
+        "SEASON_MODE": True,
+        "THEME_SCHEDULE": json.dumps(plan),
+    }
+    renderer = RpImageRenderer(
+        resource, RankCatalog.from_file(resource / "ranks.json"), config
+    )
+    choose = Mock(side_effect=pair)
+    monkeypatch.setattr(themes.random, "choice", choose)
+    monkeypatch.setattr(
+        renderer,
+        "THEME_RENDERERS",
+        {k: Mock(return_value=k) for k in themes.THEME_NAMES},
+    )
+    monkeypatch.setattr(renderer, "_save", lambda canvas, _: canvas)
+    record = {"date": "2026-03-28", "luck_value": 80}
+    assert renderer.render_rp_image(record) == pair[0]
+    assert renderer.render_rp_image(record, theme=themes.SUMMER) == themes.SUMMER
+    assert renderer.render_rp_image(record) == pair[1]
+    assert choose.call_count == 2 and choose.call_args.args == (pair,)
+    assert record == {"date": "2026-03-28", "luck_value": 80}
+    config["THEME_SCHEDULE"] = "malformed"
+    assert renderer.render_rp_image(record) == themes.COSMOS
+    config["SEASON_MODE"] = False
+    assert renderer.render_rp_image(record) == themes.COSMOS
+
+
+@pytest.mark.parametrize(
+    "scenes", [rp_spring.TRAIN, rp_spring.GARDEN, rp_spring.RABBIT]
+)
+def test_spring_files_and_grade_boundaries(scenes):
+    assert [s.max_rp for s in scenes] == [0, 24, 49, 59, 69, 79, 89, 94, 99, 100]
+    for scene in scenes:
+        with Image.open(
+            ROOT / "resource/background/spring" / (scene.asset + ".jpg")
+        ) as img:
+            assert img.size == (1672, 941)
+            img.verify()
+    for score in range(101):
+        scene = rp_spring.scene_for_score(scenes, score)
+        assert (scene.orb is None) == (score < 50)
+        assert scene.asset[0] == scenes[0].asset[0]
+
+
+def test_catalog_and_page_assets_match_settings():
+    schema = json.loads((ROOT / "_conf_schema.json").read_text())
+    assert schema["SEASON_MODE"]["default"] is False
+    assert schema["THEME_SCHEDULE"]["invisible"]
+    assert list(themes.THEME_NAMES.items()) == list(
+        zip(
+            schema["GLOBAL_THEME"]["options"],
+            schema["GLOBAL_THEME"]["labels"],
+            strict=True,
+        )
+    )
+    for key in themes.THEME_NAMES:
+        assert (ROOT / f"pages/themes/art/{key}.jpg").is_file()
+    assert [
+        p.relative_to(ROOT).as_posix() for p in (ROOT / "pages").glob("*/index.html")
+    ] == ["pages/themes/index.html"]

@@ -1,6 +1,7 @@
 import asyncio
 import importlib
 import inspect
+import json
 import random
 import sys
 import types
@@ -262,11 +263,15 @@ def test_theme_codes_render_concurrently_without_changing_global_or_daily_rp(
             draw("星", ""),
             draw("默认", "group-b"),
             draw("夏", "group-a"),
+            draw("春车", "group-a"),
+            draw("春花", "group-b"),
+            draw("春兔", ""),
             draw("", ""),
         )
 
-    winter, cosmos, classic, summer, plain = asyncio.run(run())
-    assert len({winter, cosmos, classic, summer}) == 4
+    winter, cosmos, classic, summer, train, garden, rabbit, plain = asyncio.run(run())
+    assert len({winter, cosmos, classic, summer, train, garden, rabbit}) == 7
+    assert asyncio.run(draw("春", "")) in {train, garden, rabbit}
     assert cosmos == plain
     assert config == {"GLOBAL_THEME": "kekezi_cosmos"}
     assert len(plugin.database.get_recent_records("user-1")) == 1
@@ -282,6 +287,12 @@ def test_theme_codes_render_concurrently_without_changing_global_or_daily_rp(
     assert asyncio.run(draw("", "")) == summer
     config["GLOBAL_THEME"] = "default"
     assert asyncio.run(draw("", "")) == classic
+    plan = main.rp_themes.default_plan()
+    plan["seasons"] = {key: ["kekezi_spring_train"] for key in plan["seasons"]}
+    config.update(SEASON_MODE=True, THEME_SCHEDULE=json.dumps(plan))
+    assert asyncio.run(draw("", "")) == train
+    assert asyncio.run(draw("春兔", "group-b")) == rabbit
+    assert asyncio.run(draw("", "group-b")) == train
     assert plugin.database.get_today_record("user-1") == record
 
 
@@ -295,6 +306,9 @@ def test_theme_list_and_invalid_codes_never_draw(plugin):
             listing = event.messages[0]
             assert "/rp 冬　可可子冬季（当前全局主题）" in listing
             assert "/rp 夏　可可子夏季花火大会" in listing
+            assert all(
+                f"/rp {code}　" in listing for code in ("春", "春车", "春花", "春兔")
+            )
             assert "/rp 星　可可子宇宙" in listing and "/rp 默认　默认主题" in listing
         else:
             assert "主题" in event.messages[0]
@@ -303,7 +317,14 @@ def test_theme_list_and_invalid_codes_never_draw(plugin):
 
 
 @pytest.mark.parametrize(
-    "code,theme", [("冬", "kekezi_winter"), ("夏", "kekezi_summer")]
+    "code,theme",
+    [
+        ("冬", "kekezi_winter"),
+        ("夏", "kekezi_summer"),
+        ("春车", "kekezi_spring_train"),
+        ("春花", "kekezi_spring_garden"),
+        ("春兔", "kekezi_spring_rabbit"),
+    ],
 )
 def test_admin_preview_theme_never_overwrites_daily_rp(plugin, code, theme):
     plugin.admins_id = {"admin"}
@@ -837,3 +858,56 @@ def test_help_image_failure_falls_back_to_text(
     assert event.stopped
     assert help_image.read_bytes() == original
     assert plugin.database.storage_stats()["record_count"] == 0
+
+
+def test_theme_page_save_preview_and_stale_edit(plugin, monkeypatch):
+    main = sys.modules[type(plugin).__module__]
+    config = plugin.renderer._config
+    config.update(GLOBAL_THEME="kekezi_cosmos", CANVAS_WIDTH=970)
+    page = main.ThemePage(config, plugin.renderer)
+    context = Mock()
+    page.register(context, main.PLUGIN_DATA_DIR_NAME)
+    base = "/astrbot_plugin_taiko_rp/themes"
+    assert [
+        (c.args[0], c.args[2]) for c in context.register_web_api.call_args_list
+    ] == [(base, ["GET"]), (base + "/preview", ["POST"]), (base + "/save", ["POST"])]
+    web = types.ModuleType("astrbot.api.web")
+    web.request = types.SimpleNamespace(json=AsyncMock())
+    web.json_response = lambda value: value
+    web.error_response = lambda message, status_code=400: (status_code, message)
+    monkeypatch.setitem(sys.modules, "astrbot.api.web", web)
+    initial = asyncio.run(page.get())
+    assert not initial["enabled"] and "CANVAS_WIDTH" not in initial
+    data = {
+        "enabled": True,
+        "revision": initial["revision"],
+        "plan": initial["plan"],
+        "when": "2027-03-10T09:30",
+        "GLOBAL_THEME": "default",
+    }
+    data["plan"]["seasons"]["spring"] = ["kekezi_spring_garden"]
+    web.request.json.return_value = data
+    preview = asyncio.run(page.preview())
+    assert preview["themes"] == ["kekezi_spring_garden"]
+    assert preview["terms"]["spring"].startswith("2027-02-")
+    assert "THEME_SCHEDULE" not in config
+
+    class Config(dict):
+        save_config = Mock(side_effect=OSError("disk full"))
+
+    config = Config(config)
+    page = main.ThemePage(config, plugin.renderer)
+    assert asyncio.run(page.save())[0] == 500
+    assert "SEASON_MODE" not in config and "THEME_SCHEDULE" not in config
+    config.save_config.side_effect = None
+    result = asyncio.run(page.save())
+    assert result["revision"] != initial["revision"] and result["enabled"]
+    assert config["CANVAS_WIDTH"] == 970 and config["GLOBAL_THEME"] == "kekezi_cosmos"
+    assert json.loads(config["THEME_SCHEDULE"]) == data["plan"]
+    assert asyncio.run(page.save())[0] == 409
+    web.request.json.return_value = {"enabled": True, "plan": {}}
+    assert asyncio.run(page.save())[0] == 400
+    assert config.save_config.call_count == 2
+    config["THEME_SCHEDULE"] = "{"
+    recovered = asyncio.run(page.get())
+    assert recovered["warning"] and recovered["current"]["source"] == "global"

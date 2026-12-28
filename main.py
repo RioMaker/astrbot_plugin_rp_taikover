@@ -16,6 +16,7 @@ from astrbot.api.star import Context, Star, StarTools, register
 from astrbot.core import AstrBotConfig
 
 if __package__:
+    from . import rp_themes
     from .rp_core import (
         ContentStore,
         LuckDatabase,
@@ -25,7 +26,9 @@ if __package__:
         validate_query_limit,
     )
     from .rp_renderer_effects import RpImageRenderer
+    from .rp_theme_page import ThemePage
 else:  # 兼容直接运行源码进行本地调试
+    import rp_themes
     from rp_core import (
         ContentStore,
         LuckDatabase,
@@ -35,6 +38,7 @@ else:  # 兼容直接运行源码进行本地调试
         validate_query_limit,
     )
     from rp_renderer_effects import RpImageRenderer
+    from rp_theme_page import ThemePage
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -42,12 +46,7 @@ PLUGIN_DATA_DIR_NAME = "astrbot_plugin_taiko_rp"
 DB_FILENAME = "luck_records_advanced.db"
 LEGACY_DB_PATH = BASE_DIR / DB_FILENAME
 HISTORY_FORWARD_MAX_NODES = 100
-RP_THEMES = {
-    "默认": (RpImageRenderer.DEFAULT_THEME, "默认主题"),
-    "星": (RpImageRenderer.COSMOS_THEME, "可可子宇宙"),
-    "冬": (RpImageRenderer.WINTER_THEME, "可可子冬季"),
-    "夏": (RpImageRenderer.SUMMER_THEME, "可可子夏季花火大会"),
-}
+RP_THEMES = rp_themes.RP_THEMES
 
 INTRO_INFO = [
     "小咚祈祷中...",
@@ -80,7 +79,7 @@ def _migrate_legacy_theme(config: AstrBotConfig) -> None:
         logger.warning(f"taiko_rp：本次已切换主题，未能保存迁移后的配置（{exc}）")
 
 
-@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.11.0")
+@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.12.0")
 class taikoRP(Star):
     """每日 RP、历史统计与可扩展宜忌内容库。"""
 
@@ -112,6 +111,9 @@ class taikoRP(Star):
         self.database = LuckDatabase(database_path, self.content_store)
         self.database.init()
         self.renderer = RpImageRenderer(self.resource_dir, self.rank_catalog, config)
+        if hasattr(context, "register_web_api"):
+            self.theme_page = ThemePage(config, self.renderer)
+            self.theme_page.register(context, PLUGIN_DATA_DIR_NAME)
         logger.info("taiko_rp：数据库、内容库与图片渲染器初始化完成")
 
     def _decorate_record(self, record: dict, user_name: str) -> dict:
@@ -186,7 +188,7 @@ class taikoRP(Star):
         """获取当前发送者的今日 RP、人品、运势及全部宜忌内容，等同于 /rp。
 
         今天尚未抽取时生成并保存；已抽取时复用原记录。按北京时间换日。
-        默认按全局主题发送今日 RP 图片，同时返回真实记录供你解读。查询历史用 get_rp_history。
+        默认按当前主题安排发送今日 RP 图片，同时返回真实记录供你解读。查询历史用 get_rp_history。
 
         Args:
             show_image(boolean): 是否向当前会话发送 RP 图片，默认 true；仅需文字解读时用 false
@@ -573,7 +575,16 @@ class taikoRP(Star):
             f"/rp {code}　{name}" + ("（当前全局主题）" if key == current else "")
             for code, (key, name) in RP_THEMES.items()
         ]
-        lines.append("发送 /rp 使用全局主题。指定代号只换本次图片，分数和签文不变。")
+        lines.append("/rp 春　随机查看三套春季主题之一")
+        config = getattr(self, "config", {})
+        if config.get("SEASON_MODE") is True:
+            pool = rp_themes.current_pool(config, current)
+            names = "、".join(rp_themes.THEME_NAMES[key] for key in pool)
+            mode = "随机" if len(pool) > 1 else "固定"
+            lines.append(f"季节模式已开启，当前 /rp {mode}显示「{names}」。")
+        else:
+            lines.append("发送 /rp 使用全局主题。")
+        lines.append("指定代号只换本次图片，分数和签文不变。")
         return "\n".join(lines)
 
     @filter.command("rp帮助", alias={"rphelp"})
@@ -806,7 +817,7 @@ class taikoRP(Star):
         argument: str = "",
         detail_range: str = "",
     ):
-        """查看今日 RP。用 /rp 主题 查看列表，/rp 夏、/rp 冬、/rp 星、/rp 默认 可指定本次主题。"""
+        """查看今日 RP。用 /rp 主题 查看列表，用 /rp 春车、/rp 春花、/rp 春兔 等指定本次主题。"""
         event.stop_event()
         normalized_action = action.strip().lower()
         if normalized_action == "积分":
@@ -838,8 +849,8 @@ class taikoRP(Star):
         if normalized_action == "主题":
             await event.send(event.plain_result(self._theme_help()))
             return
-        selection = RP_THEMES.get(normalized_action)
-        if normalized_action and selection is None:
+        theme = rp_themes.manual_theme(normalized_action)
+        if normalized_action and theme is None:
             await event.send(
                 event.plain_result(
                     "未知的 RP 子命令。发送 /rp 主题 查看主题代号，或 /rp help 查看帮助。"
@@ -852,7 +863,6 @@ class taikoRP(Star):
             )
             return
 
-        theme = selection[0] if selection else None
         user_id = str(event.get_sender_id())
         logger.info(f"taiko_rp user_id: {user_id}")
         record = await self._get_today_rp_record(event)
@@ -871,16 +881,14 @@ class taikoRP(Star):
             await event.send(event.plain_result("RP 测试值必须位于 0~100。"))
             return
         code = theme.strip()
-        selection = RP_THEMES.get(code)
-        if code and selection is None:
-            codes = "|".join(RP_THEMES)
+        selected = rp_themes.manual_theme(code)
+        if code and selected is None:
+            codes = "|".join([*RP_THEMES, "春"])
             await event.send(event.plain_result(f"用法：/rp_test 0~100 [{codes}]"))
             return
         record = self.database.build_record(rp_value=rp_score)
         record = self._decorate_record(record, event.get_sender_name())
-        await self.send_rendered_rp(
-            event, record, user_id, theme=selection[0] if selection else None
-        )
+        await self.send_rendered_rp(event, record, user_id, theme=selected)
 
     async def _send_generated_image(
         self, event: AstrMessageEvent, image_path: Path | None, description: str

@@ -1,0 +1,14 @@
+{
+  "pages": {
+    "themes": {
+      "title": "RP 主题",
+      "description": "配置四季主题和限时活动，预览指定时刻的可选主题。"
+    }
+  },
+  "views": {
+    "themes": {
+      "title": "RP 主题",
+      "description": "配置四季主题和限时活动，预览指定时刻的可选主题。"
+    }
+  }
+}

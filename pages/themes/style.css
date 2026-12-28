@@ -1,0 +1,197 @@
+:root {
+  --paper: #f6f7f5; --surface: #fff; --ink: #192f34; --muted: #5c6d70;
+  --line: #dce4e1; --brand: #087768; --tint: #e5f5ef; --preview: #edf6f1;
+  --accent: #ca5538; --warn: #b9342f; --radius: 16px;
+  font: 14px/1.55 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: var(--ink); background: var(--paper);
+}
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --paper: #181d20; --surface: #222a2d; --ink: #eef6f3; --muted: #b0c3c4;
+  --line: #3a4749; --brand: #7cdcc1; --tint: #1e423e; --preview: #203937;
+  --accent: #ffa684; --warn: #ff998c;
+}
+* {box-sizing: border-box}
+body, h1, h2, h3, p {margin: 0}
+[hidden] {display: none !important}
+.symbols {position: absolute; width: 0; height: 0}
+svg:not(.drum) {width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0}
+.wrap {width: min(1120px, 93%); margin: auto}
+h1 {font-size: 22px; letter-spacing: .01em}
+h2 {font-size: 18px}
+h3 {font-size: 15px; margin-top: 22px}
+p, small, footer, #status {color: var(--muted); font-size: 13px}
+p {margin-top: 4px}
+button, input, select {font: inherit; color: inherit; border: 1px solid var(--line); background: var(--surface); border-radius: 9px; margin: 0}
+button, .switch, select, input[type=checkbox] {cursor: pointer}
+button {padding: 9px 15px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-weight: 600; white-space: nowrap; transition: background-color .16s, border-color .16s}
+button:disabled {opacity: .52; cursor: default}
+button:not(:disabled):hover {color: var(--brand); border-color: var(--brand); background: var(--tint)}
+button.primary {background: var(--brand); border-color: transparent; color: var(--surface)}
+button.primary:not(:disabled):hover {background: var(--brand); color: var(--surface); filter: brightness(1.1)}
+button.icon {width: 40px; height: 40px; padding: 0}
+button.link {background: transparent; border-color: transparent; color: var(--brand); padding: 6px}
+button.link:not(:disabled):hover {border-color: transparent; text-decoration: underline}
+:focus-visible, .tile:has(:focus-visible) {outline: 3px solid var(--brand); outline-offset: 3px}
+header {background: var(--surface); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 2}
+.bar, .actions, .brand, .switch, .section-heading, .dialog-head, .dialog-foot, .time-row, .event, nav, .date-line {display: flex; align-items: center; gap: 10px}
+.bar, .section-heading, .dialog-head {justify-content: space-between}
+.bar {min-height: 72px}
+.drum {width: 42px; height: 42px}
+#status {margin-right: 5px}
+#status.dirty, .inactive {color: var(--accent)}
+#message {padding: 12px 16px; margin: 15px auto; color: var(--warn); background: var(--surface); border-left: 3px solid; border-radius: 6px}
+.hero {display: grid; grid-template-columns: 30% 1fr; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); margin: 26px 0 14px; overflow: hidden}
+.settings, .result {padding: 23px 26px}
+.switch {width: fit-content; gap: 14px; font-size: 19px; font-weight: 650}
+.switch input {appearance: none; background: #9ba7ac; width: 42px; height: 24px; border-radius: 24px; border: none; padding: 3px; flex-shrink: 0; transition: background .16s}
+.switch input::before {display: block; content: ""; width: 18px; height: 18px; border-radius: 50%; background: white; box-shadow: 0 1px 3px #162b3840; transition: transform .16s}
+.switch input:checked {background: #0f927a}
+.switch input:checked::before {transform: translateX(18px)}
+.settings p {margin: 7px 0 14px}
+#global {display: block; color: var(--brand); font-weight: 550}
+.preview {position: relative; background: var(--preview); overflow: hidden; display: flex; align-items: center}
+.art {background-position: center 40%; background-size: cover; background-repeat: no-repeat}
+.art[data-key=default] {background-image: url("./art/default.jpg")}
+.art[data-key=kekezi_cosmos] {background-image: url("./art/kekezi_cosmos.jpg")}
+.art[data-key=kekezi_winter] {background-image: url("./art/kekezi_winter.jpg")}
+.art[data-key=kekezi_summer] {background-image: url("./art/kekezi_summer.jpg")}
+.art[data-key=kekezi_spring_train] {background-image: url("./art/kekezi_spring_train.jpg")}
+.art[data-key=kekezi_spring_garden] {background-image: url("./art/kekezi_spring_garden.jpg")}
+.art[data-key=kekezi_spring_rabbit] {background-image: url("./art/kekezi_spring_rabbit.jpg")}
+#cover {position: absolute; inset: 0 0 0 49%; mask-image: linear-gradient(to right, transparent, black 38%); background-position: center 35%}
+.result {position: relative; width: 60%; overflow-wrap: anywhere}
+.eyebrow {color: var(--brand); font-size: 13px; font-weight: 600}
+#outcome {display: block; margin: 4px 0 12px; line-height: 1.45; font-size: 18px}
+#cover[data-key=kekezi_summer] {background-position: center 20%}
+.time-row {gap: 5px; font-size: 13px}
+.time-row input {padding: 5px 7px; min-width: 0; max-width: 100%}
+nav {gap: 24px; border-bottom: 1px solid var(--line); margin-bottom: 20px}
+nav button, nav button:not(:disabled):hover {position: relative; border: none; background: transparent; font-size: 16px; padding: 13px 2px; color: var(--muted)}
+nav button[aria-pressed=true], nav button:not(:disabled):hover {color: var(--brand)}
+nav button[aria-pressed=true]::after {content: ""; position: absolute; inset: auto 0 -1px; height: 3px; border-radius: 3px; background: var(--brand)}
+#count {border-radius: 8px; font-size: 12px; min-width: 22px; background: var(--line); padding: 0 6px}
+#term-tabs, .gallery {display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 15px}
+.term {gap: 14px; padding: 14px 10px; text-align: left; border-radius: 13px}
+.term[aria-pressed=true] {border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); background: var(--tint)}
+.term b {font-size: 16px; color: var(--ink)}
+.term small {display: block; font-weight: 400; font-variant-numeric: tabular-nums; font-size: 12px}
+.term em {font-size: 12px; font-style: normal; margin-left: 9px; color: var(--brand)}
+.seal {border-radius: 50%; width: 39px; height: 39px; display: grid; place-items: center; background: #ffe1e9; color: #c04470}
+.seal svg:not(.drum) {width: 23px; height: 23px; stroke-width: 1.65}
+.summer {background: #ffefc7; color: #b3740c}
+.autumn {background: #ffe4cf; color: #c4592a}
+.winter {background: #dbedff; color: #3575ae}
+.section-heading {margin: 24px 0 16px}
+.tile {cursor: pointer; position: relative; overflow: hidden; display: flex; flex-direction: column; background: var(--surface); border-radius: 14px; border: 1px solid var(--line); transition: border-color .16s}
+.tile:hover, .tile:has(:checked) {border-color: var(--brand)}
+.tile:has(:checked)::after {content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1.5px var(--brand); pointer-events: none}
+.tile .art {display: block; width: 100%; aspect-ratio: 1.91; background-color: var(--line)}
+.tile .art[data-key=default] {background-size: contain; background-color: #f9efdc}
+.tile input, .tick {position: absolute; right: 10px; top: 10px; width: 24px; height: 24px; border-radius: 50%}
+.tile input {opacity: 0}
+.tick {display: grid; place-items: center; background: #ffffffed; box-shadow: 0 1px 6px #102e3e38; color: transparent; border: 2px solid white; pointer-events: none}
+.tick svg:not(.drum) {stroke-width: 3}
+.tile input:checked + .tick {background: #087768; color: white}
+.caption {display: flex; align-items: center; justify-content: space-between; gap: 5px; padding: 12px 13px; font-size: 14px; font-weight: 600; flex: 1}
+code {font: 500 12px/1.6 ui-monospace, monospace; color: var(--muted); white-space: nowrap}
+.tile:has(:checked) .caption {background: var(--tint)}
+.tile:has(:checked) code {color: var(--brand)}
+footer {margin: 24px 0 36px; text-align: center}
+#rules {display: grid; gap: 12px}
+.empty {text-align: center; padding: 45px 12px; border: 1px dashed var(--line); border-radius: var(--radius); background: var(--surface)}
+.empty svg:not(.drum) {width: 32px; height: 32px; color: var(--brand)}
+.empty h3 {margin-top: 8px}
+.event {padding: 17px; border: 1px solid var(--line); background: var(--surface); border-radius: var(--radius); gap: 17px}
+.event .art {width: 115px; aspect-ratio: 1.5; border-radius: 10px; flex-shrink: 0}
+.event .info {flex: 1; overflow-wrap: anywhere}
+.event .actions {gap: 6px}
+.event .actions .icon {width: 34px; height: 34px}
+.event .icon:last-child:hover {color: var(--warn); border-color: var(--warn)}
+.event .switch {margin-left: 5px}
+.info small {color: var(--brand)}
+.info strong {font-size: 16px}
+dialog {color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 19px; padding: 0; width: min(850px, 95%); max-width: 95vw; max-height: 94dvh; box-shadow: 0 14px 65px #081b2538}
+dialog::backdrop {background: #0a192977; backdrop-filter: blur(3px)}
+body:has(dialog[open]) {overflow: hidden}
+.dialog-head, .dialog-foot {background: var(--surface); padding: 13px 22px; z-index: 1; position: sticky}
+.dialog-head {top: 0; border-bottom: 1px solid var(--line)}
+.dialog-foot {bottom: 0; justify-content: flex-end; border-top: 1px solid var(--line)}
+#error {color: var(--warn); margin-right: auto}
+.contents {padding: 20px 23px}
+.fields {display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px}
+.fields label, .date-title {font-weight: 550; font-size: 13px}
+.fields input, .fields select {height: 42px; min-width: 0; width: 100%; display: block; padding: 8px; margin-top: 6px; font-weight: 400; font-size: 14px}
+#dates {margin: 16px 0 9px}
+.date-line {gap: 6px}
+.date-line select, .date-line input[type=date] {flex: 1 1 0}
+.date-line input[type=time] {flex: 0 0 110px}
+#choices {gap: 10px; margin-top: 12px}
+#choices .caption {padding: 9px; font-size: 13px; flex-wrap: wrap}
+#confirm {width: min(415px, 94%); overflow-wrap: anywhere}
+@media(max-width: 980px) {
+  .term {gap: 8px}
+  .settings, .result {padding: 18px}
+  #cover {left: 56%}
+  .result {width: 68%}
+  .caption {flex-wrap: wrap; padding: 10px}
+  .event .art {width: 80px}
+  #term-tabs, .gallery {gap: 10px}
+  .term .seal {width: 30px; height: 30px}
+  .term small {font-size: 11px}
+}
+@media(max-width: 790px) {
+  .hero {grid-template-columns: 1fr}
+  .settings {display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px}
+  .settings p {margin: 0; order: 3; width: 100%}
+  .result {width: 67%}
+  #cover {left: 50%}
+  #term-tabs, .gallery, #choices {grid-template-columns: repeat(2,minmax(0,1fr))}
+  .term {gap: 14px; padding: 10px}
+  .event {flex-wrap: wrap; gap: 10px}
+  .event .actions {width: 100%; justify-content: flex-end}
+  .event .art {width: 95px}
+  .fields {grid-template-columns: minmax(0,1fr); gap: 10px}
+  .caption {padding: 10px}
+}
+@media(max-width: 535px) {
+  .wrap {width: 94%}
+  .bar {min-height: 61px}
+  .actions, .brand {gap: 6px}
+  .drum {width: 34px; height: 34px}
+  h1, .switch {font-size: 17px}
+  h2 {font-size: 16px}
+  #status {font-size: 11px; margin: 0}
+  button {padding: 8px 10px}
+  button.icon {width: 35px; height: 35px}
+  #save svg {display: none}
+  .hero {margin: 15px 0 8px}
+  .settings, .result {padding: 14px}
+  .result {width: 100%}
+  #cover {left: 55%; mask-image: linear-gradient(to right, transparent, black 50%),linear-gradient(to top, transparent 24%, black 62%); mask-composite: intersect}
+  .eyebrow,#outcome {max-width: 65%}
+  #outcome {font-size: 15px}
+  .time-row {width: 100%}
+  .term {padding: 10px 4px; gap: 7px}
+  .term b {font-size: 14px}
+  .term em {margin-left: 5px}
+  .term .seal {width: 26px; height: 26px}
+  .seal svg:not(.drum) {width: 18px; height: 18px}
+  nav {margin-bottom: 13px}
+  .section-heading {margin: 17px 0 12px; align-items: flex-start}
+  .section-heading p {font-size: 12px}
+  .tile .caption {flex-direction: column; align-items: flex-start; font-size: 13px; gap: 1px}
+  .tile .art {aspect-ratio: 1.65}
+  .tile input, .tick {right: 6px; top: 6px; width: 21px; height: 21px}
+  .dialog-head, .dialog-foot, .contents {padding: 12px}
+  .event {padding: 13px}
+  #global {font-size: 12px}
+}
+@media(max-width: 370px) {
+  #status:empty, .term .seal, .event .art {display: none}
+  #status {max-width: 44px}
+  .date-line input[type=time] {flex-basis: 98px}
+  .date-line select {padding: 4px}
+  .section-heading {flex-wrap: wrap}
+  .event .actions {justify-content: space-between}
+}

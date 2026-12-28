@@ -23,7 +23,7 @@ def renderer(theme):
     return RpImageRenderer(
         RESOURCE,
         RankCatalog.from_file(RESOURCE / "ranks.json"),
-        {"GLOBAL_THEME": theme},
+        {"GLOBAL_THEME": theme, "FESTIVAL_MODE": False},
     )
 
 

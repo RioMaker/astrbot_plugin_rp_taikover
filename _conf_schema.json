@@ -1,7 +1,7 @@
 {
     "GLOBAL_THEME": {
         "description": "全局主题",
-        "hint": "季节模式关闭或当季未勾选主题时使用。发送 /rp 主题 查看代号，手动指定只换本次图片。",
+        "hint": "没有命中活动、节日或四季安排时使用。发送 /rp 主题 查看代号，手动指定只换本次图片。",
         "type": "string",
         "default": "default",
         "options": ["default", "kekezi_cosmos", "kekezi_winter", "kekezi_summer", "kekezi_spring_train", "kekezi_spring_garden", "kekezi_spring_rabbit", "kekezi_autumn_maple", "kekezi_autumn_chestnut", "kekezi_autumn_moon"],
@@ -21,12 +21,18 @@
     },
     "SEASON_MODE": {
         "description": "季节模式",
-        "hint": "按北京时间立春、立夏、立秋、立冬切换。到侧栏「RP 主题」勾选每季的主题，设置一次性或每年重复的限时活动。关闭时停用两类自动切换。",
+        "hint": "按北京时间立春、立夏、立秋、立冬切换。到侧栏「RP 主题」管理四季主题与限时活动。关闭时停用这两项，节日模式独立生效。",
         "type": "bool",
         "default": false
     },
+    "FESTIVAL_MODE": {
+        "description": "节日模式",
+        "hint": "按北京时间的农历日期启用春节限定。到侧栏「RP 主题 → 节日管理」逐套开关和预览。限时活动优先，三阳开泰仅羊年正月初四开放。",
+        "type": "bool",
+        "default": true
+    },
     "THEME_SCHEDULE": {
-        "description": "四季主题与限时活动（由 RP 主题管理页维护）",
+        "description": "四季、节日与限时活动（由 RP 主题管理页维护）",
         "type": "string",
         "invisible": true,
         "default": ""

@@ -1,4 +1,4 @@
-"""RP 主题目录与按北京时间生效的四季、限时活动规则。"""
+"""RP 主题目录与按北京时间生效的四季、节日、限时活动规则。"""
 
 from __future__ import annotations
 
@@ -10,8 +10,10 @@ from functools import lru_cache
 from lunar_python import Solar
 
 if __package__:
+    from . import rp_festivals
     from .rp_core import CHINA_TZ
 else:
+    import rp_festivals
     from rp_core import CHINA_TZ
 
 DEFAULT = "default"
@@ -59,6 +61,7 @@ def default_plan() -> dict:
             "winter": [WINTER],
         },
         "events": [],
+        "festivals": list(rp_festivals.BY_KEY),
     }
 
 
@@ -112,7 +115,17 @@ def validate_plan(data: object) -> dict:
         raise ValueError("四季主题设置不完整。")
     if not isinstance(events, list):
         raise TypeError("活动列表格式错误。")
-    clean = {"seasons": {k: _pool(seasons[k]) for k in TERMS}, "events": []}
+    # 老版本只有四季和活动。缺项采用初始安排，明确清空则继续停用。
+    selected = data.get("festivals", list(rp_festivals.BY_KEY))
+    if not isinstance(selected, list) or any(
+        not isinstance(k, str) or k not in rp_festivals.BY_KEY for k in selected
+    ):
+        raise ValueError("节日安排包含未知主题，请重新选择。")
+    clean = {
+        "seasons": {k: _pool(seasons[k]) for k in TERMS},
+        "events": [],
+        "festivals": list(dict.fromkeys(selected)),
+    }
     for rule in events:
         if not isinstance(rule, dict) or type(rule.get("enabled")) is not bool:
             raise ValueError("活动缺少启用状态。")
@@ -163,7 +176,14 @@ def _active(rule: dict, minute: str) -> bool:
     return start <= minute <= end
 
 
-def resolve(plan: dict, enabled: bool, fallback: str, when: datetime) -> dict:
+def resolve(
+    plan: dict,
+    enabled: bool,
+    fallback: str,
+    when: datetime,
+    *,
+    festival_enabled: bool = True,
+) -> dict:
     """预览、帮助与实际绘制共用这一判断，只有绘制才抽选主题。"""
     local = when.astimezone(CHINA_TZ)
     season = season_at(local)
@@ -174,9 +194,17 @@ def resolve(plan: dict, enabled: bool, fallback: str, when: datetime) -> dict:
             if _active(rule, minute):
                 source, pool, event = "event", rule["themes"], i
                 break
-        else:
-            if plan["seasons"][season]:
-                source, pool = "season", plan["seasons"][season]
+    # 自定义活动优先。节日开关与季节模式独立，关掉四季仍可保留春节。
+    if event is None:
+        festival = (
+            rp_festivals.on_date(local.date(), plan["festivals"])
+            if festival_enabled
+            else None
+        )
+        if festival:
+            source, pool = "festival", [festival]
+        elif enabled and plan["seasons"][season]:
+            source, pool = "season", plan["seasons"][season]
     return {
         "season": season,
         "source": source,
@@ -186,15 +214,32 @@ def resolve(plan: dict, enabled: bool, fallback: str, when: datetime) -> dict:
     }
 
 
+def festival_mode(config) -> bool:
+    return config.get("FESTIVAL_MODE", True) is True
+
+
+def selected_festivals(config) -> list[str]:
+    if not festival_mode(config):
+        return []
+    try:
+        return read_plan(config)["festivals"]
+    except (ValueError, TypeError, RecursionError):
+        return []
+
+
 def current_pool(config, fallback: str) -> list[str]:
-    if config.get("SEASON_MODE") is not True:
+    enabled = config.get("SEASON_MODE") is True
+    festivals = festival_mode(config)
+    if not enabled and not festivals:
         return [fallback]
     try:
         plan = read_plan(config)
     except (ValueError, TypeError, RecursionError):
         # 手工修改配置出错时，保留原值供管理页提示，聊天仍可正常出图。
         return [fallback]
-    return resolve(plan, True, fallback, datetime.now(CHINA_TZ))["themes"]
+    return resolve(
+        plan, enabled, fallback, datetime.now(CHINA_TZ), festival_enabled=festivals
+    )["themes"]
 
 
 def draw_theme(config, fallback: str) -> str:

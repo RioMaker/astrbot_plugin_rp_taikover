@@ -8,8 +8,10 @@ import json
 from datetime import datetime
 
 if __package__:
+    from . import rp_festivals
     from . import rp_themes as themes
 else:
+    import rp_festivals
     import rp_themes as themes
 
 
@@ -34,14 +36,42 @@ def _time(value: object) -> datetime:
     raise ValueError("请使用 1900 至 2100 年间的北京时间。")
 
 
-def _draft(data: object) -> tuple[bool, dict]:
+def _draft(data: object, config) -> tuple[bool, bool, dict]:
     if not isinstance(data, dict) or type(data.get("enabled")) is not bool:
         raise ValueError("请选择是否开启季节模式。")
-    return data["enabled"], themes.validate_plan(data.get("plan"))
+    festivals = data.get("festival_enabled", themes.festival_mode(config))
+    if type(festivals) is not bool:
+        raise ValueError("请选择是否开启节日模式。")
+    plan = themes.validate_plan(data.get("plan"))
+    if "festivals" not in data["plan"]:
+        # 防止仍在使用旧页面的管理员保存时覆盖已关闭的节日。
+        plan["festivals"] = themes.read_plan(config)["festivals"]
+    return data["enabled"], festivals, plan
 
 
-def _preview(plan: dict, enabled: bool, fallback: str, when: datetime) -> dict:
-    result = themes.resolve(plan, enabled, fallback, when)
+def _preview(
+    plan: dict,
+    enabled: bool,
+    festival_enabled: bool,
+    fallback: str,
+    when: datetime,
+    year: int | None = None,
+) -> dict:
+    if year is None:
+        year = min(2100, rp_festivals.upcoming_year(when.date()))
+    if type(year) is not int or not 1900 <= year <= 2100:
+        raise ValueError("请选择 1900 至 2100 年间的春节。")
+    schedule = rp_festivals.schedule(year)
+    result = themes.resolve(
+        plan, enabled, fallback, when, festival_enabled=festival_enabled
+    )
+    result["calendar"] = {
+        "year": schedule.year,
+        "zodiac": schedule.zodiac,
+        "dates": {
+            key: [d.isoformat() for d in days] for key, days in schedule.dates.items()
+        },
+    }
     result["terms"] = {
         key: start.strftime("%Y-%m-%d %H:%M:%S")
         for key, start in themes.season_starts(when.year).items()
@@ -69,6 +99,7 @@ class ThemePage:
         data = [
             self.renderer.global_theme,
             self.config.get("SEASON_MODE", False),
+            themes.festival_mode(self.config),
             self.config.get("THEME_SCHEDULE", ""),
         ]
         return hashlib.sha256(json.dumps(data).encode()).hexdigest()
@@ -76,6 +107,7 @@ class ThemePage:
     def state(self) -> dict:
         now = _time(None)
         enabled = self.config.get("SEASON_MODE") is True
+        festival_enabled = themes.festival_mode(self.config)
         warning = ""
         try:
             plan = themes.read_plan(self.config)
@@ -85,6 +117,7 @@ class ThemePage:
         fallback = self.renderer.global_theme
         return {
             "enabled": enabled,
+            "festival_enabled": festival_enabled,
             "plan": plan,
             "warning": warning,
             "revision": self.revision(),
@@ -93,7 +126,24 @@ class ThemePage:
                 {"code": code, "key": key, "name": name}
                 for code, (key, name) in themes.RP_THEMES.items()
             ],
-            "current": _preview(plan, enabled and not warning, fallback, now),
+            "festivals": [
+                {
+                    "key": f.key,
+                    "code": f.code,
+                    "name": f.name,
+                    "lunar": f.lunar,
+                    "custom": f.custom,
+                    "zodiac": f.zodiac,
+                }
+                for f in rp_festivals.FESTIVALS
+            ],
+            "current": _preview(
+                plan,
+                enabled and not warning,
+                festival_enabled and not warning,
+                fallback,
+                now,
+            ),
         }
 
     async def get(self):
@@ -107,11 +157,19 @@ class ThemePage:
 
         data = await request.json(default={})
         try:
-            enabled, plan = _draft(data)
+            enabled, festivals, plan = _draft(data, self.config)
             when = _time(data.get("when"))
+            result = _preview(
+                plan,
+                enabled,
+                festivals,
+                self.renderer.global_theme,
+                when,
+                data.get("festival_year"),
+            )
         except (TypeError, ValueError) as exc:
             return error_response(str(exc))
-        return json_response(_preview(plan, enabled, self.renderer.global_theme, when))
+        return json_response(result)
 
     async def save(self):
         from astrbot.api import logger
@@ -119,7 +177,7 @@ class ThemePage:
 
         data = await request.json(default={})
         try:
-            enabled, plan = _draft(data)
+            enabled, festivals, plan = _draft(data, self.config)
         except (TypeError, ValueError) as exc:
             return error_response(str(exc))
         async with self._lock:
@@ -129,6 +187,7 @@ class ThemePage:
                 )
             changes = {
                 "SEASON_MODE": enabled,
+                "FESTIVAL_MODE": festivals,
                 "THEME_SCHEDULE": json.dumps(
                     plan, ensure_ascii=False, separators=(",", ":")
                 ),

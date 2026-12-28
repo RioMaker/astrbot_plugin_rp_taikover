@@ -15,7 +15,9 @@ if __package__:
     from . import (
         rp_autumn,
         rp_cosmos,
+        rp_festivals,
         rp_kekezi,
+        rp_newyear,
         rp_spring,
         rp_summer,
         rp_themes,
@@ -27,7 +29,9 @@ if __package__:
 else:  # 兼容 local_test/preview.py 和直接运行测试
     import rp_autumn
     import rp_cosmos
+    import rp_festivals
     import rp_kekezi
+    import rp_newyear
     import rp_spring
     import rp_summer
     import rp_themes
@@ -1156,8 +1160,15 @@ class RpImageRenderer(BaseRpImageRenderer):
         """显式主题只供本次绘制使用，不修改共享配置或当天记录。"""
         if theme is None:
             theme = rp_themes.draw_theme(self._config, self.global_theme)
-        render = self.THEME_RENDERERS[theme]
-        canvas = render(self, rp_data)
+        # 限定插画只由农历规则或显式预览选中，不加入常驻的全局主题。
+        festival = rp_festivals.BY_KEY.get(theme)
+        if festival:
+            scene = rp_newyear.scene_for_score(
+                festival.asset, int(rp_data["luck_value"])
+            )
+            canvas = self._render_kekezi(rp_data, scene)
+        else:
+            canvas = self.THEME_RENDERERS[theme](self, rp_data)
         if canvas is None:
             canvas = self._render_default(rp_data)
         return self._save(canvas, output_path)

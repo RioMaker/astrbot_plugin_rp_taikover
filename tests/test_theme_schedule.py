@@ -151,6 +151,7 @@ def test_renderer_picks_again_per_request_and_manual_choice_wins(monkeypatch):
     config = {
         "GLOBAL_THEME": themes.COSMOS,
         "SEASON_MODE": True,
+        "FESTIVAL_MODE": False,
         "THEME_SCHEDULE": json.dumps(plan),
     }
     renderer = RpImageRenderer(

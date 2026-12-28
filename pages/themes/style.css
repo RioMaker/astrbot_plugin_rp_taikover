@@ -48,7 +48,10 @@ header {background: var(--surface); border-bottom: 1px solid var(--line); positi
 .switch input::before {display: block; content: ""; width: 18px; height: 18px; border-radius: 50%; background: white; box-shadow: 0 1px 3px #162b3840; transition: transform .16s}
 .switch input:checked {background: #0f927a}
 .switch input:checked::before {transform: translateX(18px)}
-.settings p {margin: 7px 0 14px}
+.settings {display: grid; align-content: center; gap: 10px}
+.settings .switch {font-size: 17px; width: 100%; justify-content: space-between}
+.settings p {margin: 0}
+.hero {scroll-margin-top: 80px}
 #global {display: block; color: var(--brand); font-weight: 550}
 .preview {position: relative; background: var(--preview); overflow: hidden; display: flex; align-items: center}
 .art {background-position: center 40%; background-size: cover; background-repeat: no-repeat}
@@ -62,6 +65,14 @@ header {background: var(--surface); border-bottom: 1px solid var(--line); positi
 .art[data-key=kekezi_autumn_maple] {background-image: url("./art/kekezi_autumn_maple.jpg")}
 .art[data-key=kekezi_autumn_chestnut] {background-image: url("./art/kekezi_autumn_chestnut.jpg")}
 .art[data-key=kekezi_autumn_moon] {background-image: url("./art/kekezi_autumn_moon.jpg")}
+.art[data-key=kekezi_cny_candy] {background-image: url("./art/kekezi_cny_candy.jpg")}
+.art[data-key=kekezi_cny_market] {background-image: url("./art/kekezi_cny_market.jpg")}
+.art[data-key=kekezi_cny_eve] {background-image: url("./art/kekezi_cny_eve.jpg")}
+.art[data-key=kekezi_cny_lion] {background-image: url("./art/kekezi_cny_lion.jpg")}
+.art[data-key=kekezi_cny_sheep] {background-image: url("./art/kekezi_cny_sheep.jpg")}
+.art[data-key=kekezi_cny_wealth] {background-image: url("./art/kekezi_cny_wealth.jpg")}
+.art[data-key=kekezi_cny_stars] {background-image: url("./art/kekezi_cny_stars.jpg")}
+.art[data-key=kekezi_cny_lantern] {background-image: url("./art/kekezi_cny_lantern.jpg")}
 #cover {position: absolute; inset: 0 0 0 49%; mask-image: linear-gradient(to right, transparent, black 38%); background-position: center 35%}
 .result {position: relative; width: 60%; overflow-wrap: anywhere}
 .eyebrow {color: var(--brand); font-size: 13px; font-weight: 600}
@@ -132,6 +143,23 @@ body:has(dialog[open]) {overflow: hidden}
 #choices {gap: 10px; margin-top: 12px}
 #choices .caption {padding: 9px; font-size: 13px; flex-wrap: wrap}
 #confirm {width: min(415px, 94%); overflow-wrap: anywhere}
+#festival-year {padding: 7px 12px; font-weight: 600}
+#festival-year-name {display: inline-block; margin-left: 8px; font-size: 14px; font-weight: 550; color: var(--brand)}
+#festival-list {display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px}
+.festival {display: grid; grid-template-columns: 33% 1fr auto; gap: 6px 16px; align-items: center; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding-right: 16px}
+.festival .art {grid-column: 1; grid-row: 1/3; width: 100%; min-height: 116px; align-self: stretch}
+.festival:not(:has(:checked)) .art {opacity: .52}
+.festival-info {align-self: end; padding-top: 12px}
+.festival-info strong {font-size: 16px}
+.festival-info p {margin-top: 1px}
+.zodiac {display: inline-block; margin-left: 8px; background: var(--tint); color: var(--brand); font-size: 12px; border-radius: 5px; padding: 1px 5px; white-space: nowrap}
+.festival .switch {grid-column: 3; grid-row: 1/3}
+.festival-days {align-self: start; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-bottom: 12px}
+.festival-days button {border: none; background: var(--tint); color: var(--brand); font-size: 13px; font-variant-numeric: tabular-nums; padding: 4px 11px}
+.festival-days button[aria-current=date] {background: var(--brand); color: var(--surface)}
+.festival-days button:hover {text-decoration: underline}
+.festival-days small {line-height: 28px}
+.festival-note {margin: 15px 0 0}
 @media(max-width: 980px) {
   .term {gap: 8px}
   .settings, .result {padding: 18px}
@@ -140,17 +168,23 @@ body:has(dialog[open]) {overflow: hidden}
   .caption {flex-wrap: wrap; padding: 10px}
   .event .art {width: 80px}
   #term-tabs, .gallery {gap: 10px}
+  #festival-list {gap: 10px}
+  .festival {gap: 6px 10px; padding-right: 10px}
+  .festival-info p {font-size: 12px}
   .term .seal {width: 30px; height: 30px}
   .term small {font-size: 11px}
 }
 @media(max-width: 790px) {
   .hero {grid-template-columns: 1fr}
   .settings {display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px}
+  .settings .switch {width: auto; gap: 8px}
   .settings p {margin: 0; order: 3; width: 100%}
   .result {width: 67%}
   #cover {left: 50%}
   #term-tabs, .gallery, #choices {grid-template-columns: repeat(2,minmax(0,1fr))}
   .term {gap: 14px; padding: 10px}
+  #festival-list {grid-template-columns: 1fr}
+  .festival {grid-template-columns: min(30%,190px) 1fr auto; gap: 4px 14px}
   .event {flex-wrap: wrap; gap: 10px}
   .event .actions {width: 100%; justify-content: flex-end}
   .event .art {width: 95px}
@@ -180,7 +214,17 @@ body:has(dialog[open]) {overflow: hidden}
   .term em {margin-left: 5px}
   .term .seal {width: 26px; height: 26px}
   .seal svg:not(.drum) {width: 18px; height: 18px}
-  nav {margin-bottom: 13px}
+  nav {margin-bottom: 13px; gap: 14px; justify-content: space-between}
+  nav button, nav button:not(:disabled):hover {font-size: 14px}
+  .settings .switch {font-size: 15px}
+  .settings p {order: 2}
+  #global {order: 3}
+  #festivals .section-heading {flex-wrap: wrap; gap: 8px}
+  .festival {gap: 6px 9px}
+  .festival .art {min-height: 105px}
+  .festival-info strong {font-size: 14px}
+  .zodiac {font-size: 11px; margin-left: 5px}
+  .festival-days button {padding: 4px 9px}
   .section-heading {margin: 17px 0 12px; align-items: flex-start}
   .section-heading p {font-size: 12px}
   .tile .caption {flex-direction: column; align-items: flex-start; font-size: 13px; gap: 1px}
@@ -191,6 +235,10 @@ body:has(dialog[open]) {overflow: hidden}
   #global {font-size: 12px}
 }
 @media(max-width: 370px) {
+  nav {gap: 4px}
+  .settings .switch {font-size: 14px; gap: 5px}
+  .festival {grid-template-columns: 25% 1fr auto}
+  .festival-days {gap: 4px}
   #status:empty, .term .seal, .event .art {display: none}
   #status {max-width: 44px}
   .date-line input[type=time] {flex-basis: 98px}

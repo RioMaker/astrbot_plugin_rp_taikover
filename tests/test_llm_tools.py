@@ -212,7 +212,7 @@ def test_global_theme_used_for_group_private_tool_and_preview(
     monkeypatch.setattr(main, "LEGACY_DB_PATH", tmp_path / "missing.db")
     monkeypatch.setattr(main.Comp, "At", lambda qq: qq, raising=False)
     context = types.SimpleNamespace(get_config=lambda: {"admins_id": ["admin"]})
-    config = {"GLOBAL_THEME": "default", "USE_KEKEZI_BACKGROUND": True}
+    config = {"GLOBAL_THEME": "default", "USE_KEKEZI_BACKGROUND": True, "FESTIVAL_MODE": False}
     instance = main.taikoRP(context, config)
     renderer = instance.renderer
     renderer._kekezi_background = Mock(wraps=renderer._kekezi_background)
@@ -239,7 +239,7 @@ def test_theme_codes_render_concurrently_without_changing_global_or_daily_rp(
 ):
     main = sys.modules[type(plugin).__module__]
     monkeypatch.setattr(main.Comp, "At", lambda qq: qq, raising=False)
-    config = {"GLOBAL_THEME": "kekezi_cosmos"}
+    config = {"GLOBAL_THEME": "kekezi_cosmos", "FESTIVAL_MODE": False}
     plugin.renderer = main.RpImageRenderer(
         plugin.resource_dir, plugin.rank_catalog, config
     )
@@ -273,7 +273,7 @@ def test_theme_codes_render_concurrently_without_changing_global_or_daily_rp(
         ("秋", ("秋枫", "秋栗", "秋月")),
     ):
         assert asyncio.run(draw(season, "")) in {images[code] for code in options}
-    assert config == {"GLOBAL_THEME": "kekezi_cosmos"}
+    assert config == {"GLOBAL_THEME": "kekezi_cosmos", "FESTIVAL_MODE": False}
     assert len(plugin.database.get_recent_records("user-1")) == 1
     record = plugin.database.get_today_record("user-1")
     for group in ("group-a", "group-b"):
@@ -315,6 +315,50 @@ def test_theme_list_and_invalid_codes_never_draw(plugin):
             assert "主题" in event.messages[0]
     plugin.send_rendered_rp.assert_not_awaited()
     assert plugin.database.get_today_record("user-1") is None
+
+
+def test_festival_calendar_and_closed_themes_never_claim_rp(plugin, monkeypatch):
+    main = sys.modules[type(plugin).__module__]
+    monkeypatch.setattr(
+        main.LuckDatabase, "today_string", staticmethod(lambda: "2028-01-29")
+    )
+    plugin.config = {"FESTIVAL_MODE": True}
+    for args, expected in [
+        (("节日", "2027"), "02/09"),
+        (("节日", "2028"), "仅羊年正月初四开放"),
+        (("春节", "1899"), "用法"),
+        (("节日", "2027", "1"), "用法"),
+        (("开泰",), "当前未开放"),
+        (("三阳开泰",), "当前未开放"),
+    ]:
+        event = FakeEvent()
+        asyncio.run(plugin.rp(event, *args))
+        assert event.stopped and expected in event.messages[0]
+    plugin.send_rendered_rp.assert_not_awaited()
+    assert plugin.database.storage_stats()["record_count"] == 0
+
+
+def test_sheep_theme_only_on_enabled_holiday_and_admin_preview(plugin, monkeypatch):
+    main = sys.modules[type(plugin).__module__]
+    monkeypatch.setattr(
+        main.LuckDatabase, "today_string", staticmethod(lambda: "2027-02-09")
+    )
+    plugin.config = {"FESTIVAL_MODE": False}
+    event = FakeEvent()
+    asyncio.run(plugin.rp(event, "开泰"))
+    assert "当前未开放" in event.messages[0]
+    assert plugin.database.storage_stats()["record_count"] == 0
+    plugin.config["FESTIVAL_MODE"] = True
+    for code in ("开泰", "三阳开泰"):
+        asyncio.run(plugin.rp(event, code))
+        assert plugin.send_rendered_rp.await_args.kwargs["theme"] == "kekezi_cny_sheep"
+    assert plugin.database.storage_stats()["record_count"] == 1
+    plugin.admins_id = {"admin"}
+    plugin.config["FESTIVAL_MODE"] = False
+    for f in main.rp_festivals.FESTIVALS:
+        asyncio.run(plugin.rp_test(FakeEvent("admin"), 93, f.code))
+        assert plugin.send_rendered_rp.await_args.kwargs["theme"] == f.key
+    assert plugin.database.get_today_record("admin") is None
 
 
 @pytest.mark.parametrize(
@@ -882,6 +926,7 @@ def test_theme_page_save_preview_and_stale_edit(plugin, monkeypatch):
     monkeypatch.setitem(sys.modules, "astrbot.api.web", web)
     initial = asyncio.run(page.get())
     assert not initial["enabled"] and "CANVAS_WIDTH" not in initial
+    assert initial["festival_enabled"] and len(initial["festivals"]) == 8
     data = {
         "enabled": True,
         "revision": initial["revision"],
@@ -894,6 +939,21 @@ def test_theme_page_save_preview_and_stale_edit(plugin, monkeypatch):
     preview = asyncio.run(page.preview())
     assert preview["themes"] == ["kekezi_spring_garden"]
     assert preview["terms"]["spring"].startswith("2027-02-")
+    data["when"] = "2027-02-09T00:00"
+    preview = asyncio.run(page.preview())
+    sheep = "kekezi_cny_sheep"
+    assert preview["themes"] == [sheep] and preview["source"] == "festival"
+    data["festival_year"] = 2028
+    assert asyncio.run(page.preview())["calendar"]["dates"][sheep] == []
+    for value in [True, "2027", 1899, 2101]:
+        data["festival_year"] = value
+        assert asyncio.run(page.preview())[0] == 400
+    data.pop("festival_year")
+    data["festival_enabled"] = 1
+    assert asyncio.run(page.preview())[0] == 400
+    data["festival_enabled"] = False
+    assert asyncio.run(page.preview())["themes"] == ["kekezi_spring_garden"]
+    data["plan"]["festivals"].remove(sheep)
     assert "THEME_SCHEDULE" not in config
 
     class Config(dict):
@@ -903,11 +963,13 @@ def test_theme_page_save_preview_and_stale_edit(plugin, monkeypatch):
     page = main.ThemePage(config, plugin.renderer)
     assert asyncio.run(page.save())[0] == 500
     assert "SEASON_MODE" not in config and "THEME_SCHEDULE" not in config
+    assert "FESTIVAL_MODE" not in config
     config.save_config.side_effect = None
     result = asyncio.run(page.save())
     assert result["revision"] != initial["revision"] and result["enabled"]
     assert config["CANVAS_WIDTH"] == 970 and config["GLOBAL_THEME"] == "kekezi_cosmos"
     assert json.loads(config["THEME_SCHEDULE"]) == data["plan"]
+    assert config["FESTIVAL_MODE"] is False and sheep not in result["plan"]["festivals"]
     assert asyncio.run(page.save())[0] == 409
     web.request.json.return_value = {"enabled": True, "plan": {}}
     assert asyncio.run(page.save())[0] == 400

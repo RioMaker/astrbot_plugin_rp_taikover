@@ -4,6 +4,7 @@ const seasons = {spring: "春", summer: "夏", autumn: "秋", winter: "冬"};
 const names = new Map();
 let data, draft, original, tab = "spring", followNow = true;
 let busy = false, requestId = 0, editing = -1, pending;
+let calendar, festivalYear = null;
 
 function el(tag, text, cls) {
   const node = document.createElement(tag);
@@ -74,19 +75,22 @@ async function sync(save = false) {
     }
     data = save ? await bridge.apiPost("themes/save", {...draft, revision: data.revision})
                 : await bridge.apiGet("themes");
-    draft = {enabled: data.enabled, plan: data.plan};
+    draft = {enabled: data.enabled, festival_enabled: data.festival_enabled, plan: data.plan};
     original = JSON.stringify(draft);
     names.clear();
-    data.themes.forEach(t => names.set(t.key, t.name));
+    [...data.themes, ...data.festivals].forEach(t => names.set(t.key, t.name));
     warn(data.warning);
     $("board").hidden = false;
     $("enabled").checked = draft.enabled;
+    $("festival-enabled").checked = draft.festival_enabled;
     $("global").textContent = "全局主题 · " + names.get(data.fallback);
     data.terms = data.current.terms;
     mode();
     showSeasons();
     showEvents();
-    if (followNow || !save) {
+    if (!save) festivalYear = null;
+    showFestivals(save && calendar ? calendar : data.current.calendar);
+    if (!save || (followNow && !festivalYear)) {
       followNow = true;
       result(data.current);
     } else preview();
@@ -106,13 +110,24 @@ $("save").onclick = () => data.warning
   : sync(true);
 
 function mode() {
-  $("explain").textContent = draft.enabled
-    ? "按交节时刻切换，限时活动优先。"
-    : "目前使用全局主题，四季和活动安排暂不生效。";
+  const sources = [];
+  if (draft.enabled) sources.push("限时活动");
+  if (draft.festival_enabled) sources.push("节日限定");
+  if (draft.enabled) sources.push("四季主题");
+  $("explain").textContent = sources.length
+    ? [...sources, "全局主题"].join(" → ")
+    : "目前只使用全局主题。";
 }
 $("enabled").onchange = () => {
   draft.enabled = $("enabled").checked;
   mode();
+  festivalSummary();
+  changed();
+};
+$("festival-enabled").onchange = () => {
+  draft.festival_enabled = $("festival-enabled").checked;
+  mode();
+  festivalSummary();
   changed();
 };
 function result(info) {
@@ -121,7 +136,13 @@ function result(info) {
     showTabs();
   }
   if (followNow) $("when").value = info.when;
+  if (calendar.year !== info.calendar.year) showFestivals(info.calendar);
+  for (const item of $("festival-list").querySelectorAll("button")) {
+    if (info.when.startsWith(item.dataset.day)) item.setAttribute("aria-current", "date");
+    else item.removeAttribute("aria-current");
+  }
   const origin = info.source === "event" ? draft.plan.events[info.event].name
+    : info.source === "festival" ? "节日限定"
     : info.source === "season" ? seasons[info.season] + "季"
     : draft.enabled ? seasons[info.season] + "季沿用全局" : "全局";
   $("source").textContent = (followNow ? "当前出图" : "模拟出图") + " · 北京时间 · " + origin;
@@ -135,7 +156,7 @@ async function preview() {
   $("now").disabled = followNow;
   try {
     if (!followNow && (!$("when").validity.valid || when === "")) throw Error("请选择有效的北京时间。");
-    const info = await bridge.apiPost("themes/preview", {...draft, when});
+    const info = await bridge.apiPost("themes/preview", {...draft, when, festival_year: festivalYear});
     if (id === requestId) result(info);
   } catch (err) {
     if (id !== requestId) return;
@@ -144,8 +165,12 @@ async function preview() {
     $("cover").removeAttribute("data-key");
   }
 }
-$("when").onchange = () => { followNow = false; preview(); };
-$("now").onclick = () => { followNow = true; preview(); };
+$("when").onchange = () => {
+  followNow = false;
+  festivalYear = Number($("when").value.slice(0, 4)) || null;
+  preview();
+};
+$("now").onclick = () => { followNow = true; festivalYear = null; preview(); };
 setInterval(() => {
   if (data && !busy && !document.hidden && followNow && document.activeElement !== $("when") && !data.warning) preview();
 }, 60000);
@@ -219,6 +244,76 @@ for (const b of document.querySelectorAll("nav button")) {
       item.setAttribute("aria-pressed", String(item === b));
     }
   };
+}
+
+// 年份只用于预览。保存的内容只有总开关和勾选项，公历日期每年从后端重新计算。
+for (let year = 1900; year <= 2100; year++) {
+  $("festival-year").add(new Option(year + " 年", year));
+}
+$("festival-year").onchange = () => {
+  festivalYear = Number($("festival-year").value);
+  preview();
+};
+$("festival-all").onclick = () => {
+  draft.plan.festivals = data.festivals.map(f => f.key);
+  showFestivals(calendar);
+  changed();
+};
+function festivalSummary() {
+  const picked = draft.plan.festivals;
+  const days = picked.reduce((n, key) => n + calendar.dates[key].length, 0);
+  const active = "本年排期 " + days + " 天" + (draft.enabled ? "，限时活动优先。" : "。");
+  $("festival-summary").textContent = "已勾选 " + picked.length + " 套 · " +
+    (draft.festival_enabled ? active : "节日模式已关闭，保留各套选择。");
+  $("festival-all").disabled = picked.length === data.festivals.length;
+}
+function showFestivals(schedule) {
+  calendar = schedule;
+  $("festival-year").value = calendar.year;
+  $("festival-year-name").textContent = calendar.year + " · " + calendar.zodiac + "年";
+  const list = $("festival-list");
+  list.replaceChildren();
+  for (const f of data.festivals) {
+    const days = calendar.dates[f.key];
+    const row = el("article", null, "festival");
+    const thumb = art(f.key);
+    const info = el("div", null, "festival-info");
+    const name = el("strong", f.name);
+    if (f.zodiac) name.append(el("span", f.zodiac + "年限定", "zodiac"));
+    info.append(name, el("p", f.lunar + " · " + f.custom));
+    const dates = el("div", null, "festival-days");
+    for (const day of days) {
+      const item = button(day.slice(5).replace("-", "/"), () => {
+        $("when").value = day + "T12:00:00";
+        $("when").onchange();
+        $("when").focus({preventScroll: true});
+        document.querySelector(".hero").scrollIntoView({block: "nearest"});
+      });
+      item.title = "预览 " + day + " 12:00";
+      item.dataset.day = day;
+      item.setAttribute("aria-label", item.title + " " + f.name);
+      dates.append(item);
+    }
+    if (!days.length) dates.append(el("small", "非" + f.zodiac + "年 · 跳过"));
+    dates.append(el("code", "/rp " + f.code));
+    const label = el("label", null, "switch");
+    const box = el("input");
+    box.type = "checkbox";
+    box.setAttribute("role", "switch");
+    box.setAttribute("aria-label", "启用 " + f.name);
+    box.checked = draft.plan.festivals.includes(f.key);
+    box.onchange = () => {
+      const selected = draft.plan.festivals;
+      if (box.checked) selected.push(f.key);
+      else selected.splice(selected.indexOf(f.key), 1);
+      festivalSummary();
+      changed();
+    };
+    label.append(box);
+    row.append(thumb, info, dates, label);
+    list.append(row);
+  }
+  festivalSummary();
 }
 
 function showEvents() {

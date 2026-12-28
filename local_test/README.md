@@ -23,7 +23,7 @@ python local_test/preview.py
 python local_test/preview.py --score 0 25 88 100 --user-name 小咚 --leaderboard-count 100
 ```
 
-`--theme` 与插件的「全局主题」共用选项。省略时使用 `default`，预览可可子宇宙的六个场景可运行
+`--theme` 支持常驻主题与节日限定，预览时忽略当前日期。省略时使用 `default`，预览可可子宇宙的六个场景可运行
 
 ```powershell
 python local_test/preview.py --theme kekezi_cosmos --score 0 15 35 65 88 100 --output-dir local_test/output/cosmos
@@ -53,7 +53,15 @@ python local_test/preview.py --theme kekezi_spring_train --score 0 16 42 50 66 7
 python local_test/preview.py --theme kekezi_autumn_maple --score 0 16 42 50 66 77 88 93 99 100 --user-name 小咚 --output-dir local_test/output/autumn_maple
 ```
 
-新增主题时，在 `RpImageRenderer.THEME_RENDERERS` 注册绘制方法，在 `rp_themes.py` 的 `RP_THEMES` 中添加聊天代号和显示名称，并在 `_conf_schema.json` 的 `GLOBAL_THEME` 中按相同顺序补充选项、名称和说明。预览脚本自动读取已注册的主题。管理页缩略图放在 `pages/themes/art/`，在同级的 `style.css` 中按主题键登记背景图。
+预览春节八景时，可使用 `kekezi_cny_` 加上 `candy`（小年）、`market`（年货）、`eve`（除夕）、`lion`（醒狮）、`sheep`（开泰）、`wealth`（财神）、`stars`（星灯）或 `lantern`（元宵）。例如
+
+```bash
+python local_test/preview.py --theme kekezi_cny_sheep --score 0 16 42 50 66 77 88 93 99 100 --user-name 小咚 --output-dir local_test/output/sheep
+```
+
+节日限定的日期与代号在 `rp_festivals.py`，原画排版在 `rp_newyear.py`。测试节日是否开放时，使用管理页的北京时间预览。
+
+新增常驻主题时，在 `RpImageRenderer.THEME_RENDERERS` 注册绘制方法，在 `rp_themes.py` 的 `RP_THEMES` 中添加聊天代号和显示名称，并在 `_conf_schema.json` 的 `GLOBAL_THEME` 中按相同顺序补充选项、名称和说明。预览脚本自动读取已注册的主题。管理页缩略图放在 `pages/themes/art/`，在同级的 `style.css` 中按主题键登记背景图。
 
 生成文件都放在 `local_test/output/`，该目录已设置为不纳入 Git。
 

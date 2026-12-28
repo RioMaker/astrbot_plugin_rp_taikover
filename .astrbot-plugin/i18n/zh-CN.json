@@ -2,13 +2,13 @@
   "pages": {
     "themes": {
       "title": "RP 主题",
-      "description": "配置四季主题和限时活动，预览指定时刻的可选主题。"
+      "description": "管理四季主题、春节限定与限时活动，按北京时间预览出图。"
     }
   },
   "views": {
     "themes": {
       "title": "RP 主题",
-      "description": "配置四季主题和限时活动，预览指定时刻的可选主题。"
+      "description": "管理四季主题、春节限定与限时活动，按北京时间预览出图。"
     }
   }
 }

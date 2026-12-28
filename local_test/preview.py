@@ -20,6 +20,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
+import rp_festivals  # noqa: E402
 from rp_core import (  # noqa: E402
     ContentStore,
     RankCatalog,
@@ -44,9 +45,9 @@ def build_parser() -> argparse.ArgumentParser:
     themes = parser.add_mutually_exclusive_group()
     themes.add_argument(
         "--theme",
-        choices=tuple(RpImageRenderer.THEME_RENDERERS),
+        choices=(*RpImageRenderer.THEME_RENDERERS, *rp_festivals.BY_KEY),
         default=RpImageRenderer.DEFAULT_THEME,
-        help="预览指定的全局主题",
+        help="预览常驻主题或节日限定主题",
     )
     themes.add_argument(
         "--kekezi",
@@ -138,7 +139,7 @@ def main() -> int:
     resource_dir = PROJECT_ROOT / "resource"
     rank_catalog = RankCatalog.from_file(resource_dir / "ranks.json")
     content_store = ContentStore.from_file(select_content_path(resource_dir))
-    renderer = RpImageRenderer(resource_dir, rank_catalog, {"GLOBAL_THEME": args.theme})
+    renderer = RpImageRenderer(resource_dir, rank_catalog, {})
     output_dir = args.output_dir.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
     rng = random.Random(args.seed)
@@ -152,7 +153,9 @@ def main() -> int:
                 "rp_id": rank_catalog.result_icon_for_score(score, rng),
             }
         )
-        path = renderer.render_rp_image(record, output_dir / f"rp_{score:03d}.png")
+        path = renderer.render_rp_image(
+            record, output_dir / f"rp_{score:03d}.png", theme=args.theme
+        )
         generated.append(path)
 
     records, all_scores = sample_history()

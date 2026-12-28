@@ -19,7 +19,7 @@ def renderer_and_data():
     resource = ROOT / "resource"
     ranks = RankCatalog.from_file(resource / "ranks.json")
     content = ContentStore.from_file(select_content_path(resource))
-    return RpImageRenderer(resource, ranks), ranks, content
+    return RpImageRenderer(resource, ranks, {"FESTIVAL_MODE": False}), ranks, content
 
 
 def test_help_jpeg_is_compact_and_matches_png():
@@ -116,7 +116,7 @@ def test_global_theme_options_match_renderer_and_preview():
 
 def test_global_theme_switches_between_renders_without_changing_record(tmp_path):
     _, ranks, content = renderer_and_data()
-    config = {}
+    config = {"FESTIVAL_MODE": False}
     renderer = RpImageRenderer(ROOT / "resource", ranks, config)
     record = content.make_fortune(88, random.Random(88))
     record.update(user_name="小咚", rp_id="jinya")
@@ -178,7 +178,7 @@ def test_cosmic_scene_boundaries_and_light_progression():
 def test_kekezi_rank_stays_inside_orb_when_card_grows(tmp_path, score, cx, cy, radius):
     _, ranks, content = renderer_and_data()
     renderer = RpImageRenderer(
-        ROOT / "resource", ranks, {"GLOBAL_THEME": "kekezi_cosmos"}
+        ROOT / "resource", ranks, {"GLOBAL_THEME": "kekezi_cosmos", "FESTIVAL_MODE": False}
     )
     record = content.make_fortune(score, random.Random(score))
     record.update(user_name="小咚", rp_id="jinya")
@@ -213,7 +213,7 @@ def test_kekezi_rank_stays_inside_orb_when_card_grows(tmp_path, score, cx, cy, r
 def test_kekezi_low_score_and_missing_background(tmp_path):
     original, ranks, content = renderer_and_data()
     renderer = RpImageRenderer(
-        ROOT / "resource", ranks, {"GLOBAL_THEME": "kekezi_cosmos"}
+        ROOT / "resource", ranks, {"GLOBAL_THEME": "kekezi_cosmos", "FESTIVAL_MODE": False}
     )
     record = content.make_fortune(25, random.Random(25))
     record.update(user_name="小咚", rp_id="none-ji")

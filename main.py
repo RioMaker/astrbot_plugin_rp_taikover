@@ -16,7 +16,7 @@ from astrbot.api.star import Context, Star, StarTools, register
 from astrbot.core import AstrBotConfig
 
 if __package__:
-    from . import rp_themes
+    from . import rp_festivals, rp_themes
     from .rp_core import (
         ContentStore,
         LuckDatabase,
@@ -28,6 +28,7 @@ if __package__:
     from .rp_renderer_effects import RpImageRenderer
     from .rp_theme_page import ThemePage
 else:  # 兼容直接运行源码进行本地调试
+    import rp_festivals
     import rp_themes
     from rp_core import (
         ContentStore,
@@ -79,7 +80,7 @@ def _migrate_legacy_theme(config: AstrBotConfig) -> None:
         logger.warning(f"taiko_rp：本次已切换主题，未能保存迁移后的配置（{exc}）")
 
 
-@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.13.0")
+@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.14.0")
 class taikoRP(Star):
     """每日 RP、历史统计与可扩展宜忌内容库。"""
 
@@ -577,15 +578,45 @@ class taikoRP(Star):
         ]
         for season in rp_themes.SEASON_SHORTCUTS:
             lines.append(f"/rp {season}　随机查看三套{season}季主题之一")
+        lines.append("/rp 节日　查看春节限定日期和可用代号")
         config = getattr(self, "config", {})
-        if config.get("SEASON_MODE") is True:
-            pool = rp_themes.current_pool(config, current)
+        pool = rp_themes.current_pool(config, current)
+        if pool[0] in rp_festivals.BY_KEY:
+            festival = rp_festivals.BY_KEY[pool[0]]
+            lines.append(
+                f"今日限定「{festival.name}」，发送 /rp 或 /rp {festival.code} 查看。"
+            )
+        elif config.get("SEASON_MODE") is True:
             names = "、".join(rp_themes.THEME_NAMES[key] for key in pool)
             mode = "随机" if len(pool) > 1 else "固定"
             lines.append(f"季节模式已开启，当前 /rp {mode}显示「{names}」。")
         else:
             lines.append("发送 /rp 使用全局主题。")
         lines.append("指定代号只换本次图片，分数和签文不变。")
+        return "\n".join(lines)
+
+    def _festival_help(self, year: str) -> str:
+        today = date.fromisoformat(LuckDatabase.today_string())
+        if year and (
+            len(year) != 4 or not year.isdecimal() or not 1900 <= int(year) <= 2100
+        ):
+            return "用法：/rp 节日 [年份]，年份范围为 1900 至 2100。"
+        calendar = rp_festivals.schedule(
+            int(year) if year else rp_festivals.upcoming_year(today)
+        )
+        selected = rp_themes.selected_festivals(getattr(self, "config", {}))
+        lines = [f"{calendar.year} 年春节限定 · {calendar.zodiac}年 · 北京时间"]
+        for f in rp_festivals.FESTIVALS:
+            dates = calendar.dates[f.key]
+            if not dates:
+                lines.append(f"{f.name} · 仅{f.period}开放")
+                continue
+            days = "、".join(d.strftime("%m/%d") for d in dates)
+            state = "已暂停" if f.key not in selected else f"/rp {f.code}"
+            if f.key in selected and today in dates:
+                state = "今日开放 " + state
+            lines.append(f"{days}　{f.name} · {f.period} · {state}")
+        lines.append("限定代号仅在对应日期开放。查询日历不会抽取 RP。")
         return "\n".join(lines)
 
     @filter.command("rp帮助", alias={"rphelp"})
@@ -818,7 +849,7 @@ class taikoRP(Star):
         argument: str = "",
         detail_range: str = "",
     ):
-        """查看今日 RP。用 /rp 主题 查看列表，用 /rp 秋枫、/rp 秋栗、/rp 秋月 等指定本次主题。"""
+        """查看今日 RP。用 /rp 主题 查看列表，用 /rp 节日 查看春节限定安排。"""
         event.stop_event()
         normalized_action = action.strip().lower()
         if normalized_action == "积分":
@@ -850,7 +881,28 @@ class taikoRP(Star):
         if normalized_action == "主题":
             await event.send(event.plain_result(self._theme_help()))
             return
+        if normalized_action in {"节日", "春节"}:
+            reply = (
+                self._festival_help(argument.strip())
+                if not detail_range.strip()
+                else "用法：/rp 节日 [年份]"
+            )
+            await event.send(event.plain_result(reply))
+            return
         theme = rp_themes.manual_theme(normalized_action)
+        festival = rp_festivals.BY_CODE.get(normalized_action)
+        if festival:
+            # 在抽签、积分和群成员登记之前拦截未开放的限定代号。
+            today = date.fromisoformat(LuckDatabase.today_string())
+            selected = rp_themes.selected_festivals(getattr(self, "config", {}))
+            if rp_festivals.on_date(today, selected) != festival.key:
+                await event.send(
+                    event.plain_result(
+                        f"「{festival.name}」为{festival.period}限定，当前未开放。发送 /rp 节日 查看安排。"
+                    )
+                )
+                return
+            theme = festival.key
         if normalized_action and theme is None:
             await event.send(
                 event.plain_result(
@@ -882,9 +934,16 @@ class taikoRP(Star):
             await event.send(event.plain_result("RP 测试值必须位于 0~100。"))
             return
         code = theme.strip()
-        selected = rp_themes.manual_theme(code)
+        festival = rp_festivals.BY_CODE.get(code)
+        selected = festival.key if festival else rp_themes.manual_theme(code)
         if code and selected is None:
-            codes = "|".join([*RP_THEMES, *rp_themes.SEASON_SHORTCUTS])
+            codes = "|".join(
+                [
+                    *RP_THEMES,
+                    *rp_themes.SEASON_SHORTCUTS,
+                    *(f.code for f in rp_festivals.FESTIVALS),
+                ]
+            )
             await event.send(event.plain_result(f"用法：/rp_test 0~100 [{codes}]"))
             return
         record = self.database.build_record(rp_value=rp_score)

@@ -2,6 +2,9 @@ const bridge = window.AstrBotPluginPage;
 const $ = id => document.getElementById(id);
 const seasons = {spring: "春", summer: "夏", autumn: "秋", winter: "冬"};
 const names = new Map();
+const narrow = window.matchMedia("(max-width: 790px)");
+$("reply").open = !narrow.matches;
+narrow.onchange = () => { $("reply").open = !narrow.matches; };
 let data, draft, original, tab = "spring", followNow = true;
 let busy = false, requestId = 0, editing = -1, pending;
 let calendar, festivalYear = null;
@@ -86,6 +89,7 @@ async function sync(save = false) {
     $("global").textContent = "全局主题 · " + names.get(data.fallback);
     data.terms = data.current.terms;
     mode();
+    showPublic();
     showSeasons();
     showEvents();
     if (!save) festivalYear = null;
@@ -149,6 +153,11 @@ function result(info) {
   $("outcome").textContent = (info.themes.length > 1 ? "随机 · " : "") + info.themes.map(k => names.get(k)).join("、");
   $("cover").dataset.key = info.themes[0];
   $("now").disabled = followNow;
+  $("public-time").textContent = (followNow ? "当前" : "模拟") + " · " + info.when.replace("T", " ");
+  $("public-reply").textContent = info.theme_list;
+  for (const box of $("public").querySelectorAll(".tile input")) {
+    box.parentElement.classList.toggle("available", info.public_themes.includes(box.value));
+  }
 }
 async function preview() {
   const id = ++requestId;
@@ -163,6 +172,9 @@ async function preview() {
     $("source").textContent = "时间预览";
     $("outcome").textContent = err.message || "预览失败";
     $("cover").removeAttribute("data-key");
+    $("public-time").textContent = "";
+    $("public-reply").textContent = "暂时无法预览，请检查上方时间和设置。";
+    for (const tile of $("public").querySelectorAll(".available")) tile.classList.remove("available");
   }
 }
 $("when").onchange = () => {
@@ -179,11 +191,11 @@ function changed() {
   status();
   preview();
 }
-function gallery(target, selected, onChange) {
+function gallery(target, selected, onChange, items) {
   // 季节页先展示本季主题，活动编辑器始终使用固定的四季顺序。
   const preferred = target === $("pool") ? seasons[tab] : "";
   const groups = [preferred, ...Object.values(seasons), "星", "默"];
-  const order = [...data.themes].sort((a, b) =>
+  const order = items ?? [...data.themes].sort((a, b) =>
     groups.indexOf(a.code[0]) - groups.indexOf(b.code[0]));
   target.replaceChildren();
   for (const {key, code, name} of order) {
@@ -201,11 +213,33 @@ function gallery(target, selected, onChange) {
     const tick = el("span", null, "tick");
     tick.append(icon("check"));
     const caption = el("span", name, "caption");
-    caption.append(el("code", "/rp " + code));
+    caption.append(el("code", code));
     label.append(art(key), box, tick, caption);
     target.append(label);
   }
 }
+
+function publicSummary() {
+  const count = draft.plan.public_themes.length;
+  $("selected-count").textContent = count + " / " + names.size + " 套";
+  $("select-all").disabled = count === names.size;
+  $("select-none").disabled = count === 0;
+}
+function showPublic() {
+  const selected = draft.plan.public_themes;
+  const update = () => { publicSummary(); changed(); };
+  gallery($("public-regular"), selected, update, data.themes);
+  gallery($("public-festivals"), selected, update, data.festivals);
+  publicSummary();
+}
+function selectPublic(keys) {
+  draft.plan.public_themes = keys;
+  showPublic();
+  changed();
+}
+$("select-all").onclick = () => selectPublic([...names.keys()]);
+$("select-none").onclick = () => selectPublic([]);
+
 function showTabs() {
   const wrap = $("term-tabs");
   wrap.replaceChildren();
@@ -295,7 +329,7 @@ function showFestivals(schedule) {
       dates.append(item);
     }
     if (!days.length) dates.append(el("small", "非" + f.zodiac + "年 · 跳过"));
-    dates.append(el("code", "/rp " + f.code));
+    dates.append(el("code", f.code));
     const label = el("label", null, "switch");
     const box = el("input");
     box.type = "checkbox";
@@ -474,6 +508,7 @@ $("event-form").onsubmit = async event => {
     if (!$("editor").open) return;
     draft = next;
     $("editor").close();
+    showPublic();
     showSeasons();
     showEvents();
     changed();

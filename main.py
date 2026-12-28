@@ -47,7 +47,6 @@ PLUGIN_DATA_DIR_NAME = "astrbot_plugin_taiko_rp"
 DB_FILENAME = "luck_records_advanced.db"
 LEGACY_DB_PATH = BASE_DIR / DB_FILENAME
 HISTORY_FORWARD_MAX_NODES = 100
-RP_THEMES = rp_themes.RP_THEMES
 
 INTRO_INFO = [
     "小咚祈祷中...",
@@ -80,7 +79,7 @@ def _migrate_legacy_theme(config: AstrBotConfig) -> None:
         logger.warning(f"taiko_rp：本次已切换主题，未能保存迁移后的配置（{exc}）")
 
 
-@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.15.0")
+@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.16.0")
 class taikoRP(Star):
     """每日 RP、历史统计与可扩展宜忌内容库。"""
 
@@ -570,30 +569,10 @@ class taikoRP(Star):
             logger.exception("taiko_rp 初始化失败")
             await event.send(event.plain_result(f"初始化失败：{exc}"))
 
-    def _theme_help(self) -> str:
-        current = self.renderer.global_theme
-        lines = [
-            f"/rp {code}　{name}" + ("（当前全局主题）" if key == current else "")
-            for code, (key, name) in RP_THEMES.items()
-        ]
-        for season in rp_themes.SEASON_SHORTCUTS:
-            lines.append(f"/rp {season}　随机查看三套{season}季主题之一")
-        lines.append("/rp 节日　查看春节限定日期和可用代号")
-        config = getattr(self, "config", {})
-        pool = rp_themes.current_pool(config, current)
-        if pool[0] in rp_festivals.BY_KEY:
-            festival = rp_festivals.BY_KEY[pool[0]]
-            lines.append(
-                f"今日限定「{festival.name}」，发送 /rp 或 /rp {festival.code} 查看。"
-            )
-        elif config.get("SEASON_MODE") is True:
-            names = "、".join(rp_themes.THEME_NAMES[key] for key in pool)
-            mode = "随机" if len(pool) > 1 else "固定"
-            lines.append(f"季节模式已开启，当前 /rp {mode}显示「{names}」。")
-        else:
-            lines.append("发送 /rp 使用全局主题。")
-        lines.append("指定代号只换本次图片，分数和签文不变。")
-        return "\n".join(lines)
+    def _public_themes(self) -> list[str]:
+        return rp_themes.current_pool(
+            self.config, self.renderer.global_theme, public_only=True
+        )
 
     def _festival_help(self, year: str) -> str:
         today = date.fromisoformat(LuckDatabase.today_string())
@@ -604,26 +583,20 @@ class taikoRP(Star):
         calendar = rp_festivals.schedule(
             int(year) if year else rp_festivals.upcoming_year(today)
         )
-        selected = rp_themes.selected_festivals(getattr(self, "config", {}))
-        lines = [f"{calendar.year} 年春节限定 · {calendar.zodiac}年 · 北京时间"]
+        lines = [f"{calendar.year} 年春节日历 · {calendar.zodiac}年 · 北京时间"]
         for f in rp_festivals.FESTIVALS:
             dates = calendar.dates[f.key]
             if not dates:
-                lines.append(f"{f.name} · 仅{f.period}开放")
                 continue
             days = "、".join(d.strftime("%m/%d") for d in dates)
-            state = "已暂停" if f.key not in selected else f"/rp {f.code}"
-            if f.key in selected and today in dates:
-                state = "今日开放 " + state
-            lines.append(f"{days}　{f.name} · {f.period} · {state}")
-        lines.append("限定代号仅在对应日期开放。查询日历不会抽取 RP。")
+            lines.append(f"{days}　{f.period} · {f.custom}")
         return "\n".join(lines)
 
     @filter.command("rp帮助", alias={"rphelp"})
     async def help(self, event: AstrMessageEvent):
         """发送普通用户帮助图，同时供 /rp 帮助、/rp help 入口复用。"""
         event.stop_event()
-        poster = self.resource_dir / "help" / "rp-help-taiko-kekezi"
+        poster = self.resource_dir / "help" / "rp-help-taiko-v2"
         try:
             # 优先发送预压缩的 JPEG，减少 OneBot 的 Base64 传输量。
             # 两份都是静态资源，不能交给会删除文件的临时图片发送器。
@@ -631,29 +604,12 @@ class taikoRP(Star):
                 image_path = poster.with_suffix(suffix)
                 if not image_path.is_file():
                     continue
-                result = event.image_result(str(image_path.absolute()))
-                if hasattr(result, "message"):
-                    result.message("\n/rp 主题 查看可用主题\n" + self._theme_help())
-                await event.send(result)
+                await event.send(event.image_result(str(image_path.absolute())))
                 return
-            logger.warning("RP 帮助图不存在，回退到文字帮助。")
-        except Exception:  # noqa: BLE001 - platform image failures must fall back to text
-            logger.exception("发送 RP 帮助图失败，回退到文字帮助。")
-
-        help_text = (
-            "【RP 命令帮助】\n"
-            "/rp　　　　　　　　查看/生成今天的运势\n"
-            "/rp 主题　　　　　 查看主题和代号\n"
-            f"{self._theme_help()}\n"
-            "/rp 统计　　　　　 查看近 30 次波动与全部等级统计\n"
-            "/rp 历史 [条数/月份] 查看 RP 月历，默认 30 条，最多 365 条\n"
-            "/rp 历史 详情 [条数/月份/日期] 查看每日签文和宜忌\n"
-            "/rp 排行榜 [人数]　 查看本群今日排行，默认 50，最多 200\n"
-            "/rp 帮助 或 /rp help 查看本帮助\n"
-            "无空格也可：/rp帮助、/rphelp\n"
-            "按北京时间换日；历史、统计、排行不会补抽。"
-        )
-        await event.send(event.plain_result(help_text))
+            logger.warning("RP 帮助图不存在")
+        except Exception:  # noqa: BLE001 - 各平台发送图片时可能抛出不同类型的异常。
+            logger.exception("发送 RP 帮助图失败")
+        await event.send(event.plain_result("帮助图片暂时无法发送，请稍后重试。"))
 
     async def rp_points(self, event: AstrMessageEvent):
         """复用门禁的只读积分查询，不抽 RP、不领取积分、不缓存余额。"""
@@ -849,7 +805,7 @@ class taikoRP(Star):
         argument: str = "",
         detail_range: str = "",
     ):
-        """查看今日 RP。用 /rp 主题 查看列表，用 /rp 节日 查看春节限定安排。"""
+        """查看今日 RP。用 /rp 主题 查看当前可选主题，用 /rp 节日 查看春节日历。"""
         event.stop_event()
         normalized_action = action.strip().lower()
         if normalized_action == "积分":
@@ -879,7 +835,12 @@ class taikoRP(Star):
             await self.help(event)
             return
         if normalized_action == "主题":
-            await event.send(event.plain_result(self._theme_help()))
+            if argument.strip() or detail_range.strip():
+                await event.send(event.plain_result("请单独发送 /rp 主题 查看清单。"))
+                return
+            await event.send(
+                event.plain_result(rp_themes.theme_list(self._public_themes()))
+            )
             return
         if normalized_action in {"节日", "春节"}:
             reply = (
@@ -889,32 +850,20 @@ class taikoRP(Star):
             )
             await event.send(event.plain_result(reply))
             return
-        theme = rp_themes.manual_theme(normalized_action)
-        festival = rp_festivals.BY_CODE.get(normalized_action)
-        if festival:
-            # 在抽签、积分和群成员登记之前拦截未开放的限定代号。
-            today = date.fromisoformat(LuckDatabase.today_string())
-            selected = rp_themes.selected_festivals(getattr(self, "config", {}))
-            if rp_festivals.on_date(today, selected) != festival.key:
+        if argument.strip() or detail_range.strip():
+            await event.send(event.plain_result("一次只能指定一个主题。"))
+            return
+        theme = None
+        if normalized_action:
+            # 在抽签、积分和群成员登记之前检查当下可用范围。
+            theme = rp_themes.public_theme(normalized_action, self._public_themes())
+            if theme is None:
                 await event.send(
                     event.plain_result(
-                        f"「{festival.name}」为{festival.period}限定，当前未开放。发送 /rp 节日 查看安排。"
+                        "未知指令或主题当前未开放。发送 /rp 主题 查看可用代号。"
                     )
                 )
                 return
-            theme = festival.key
-        if normalized_action and theme is None:
-            await event.send(
-                event.plain_result(
-                    "未知的 RP 子命令。发送 /rp 主题 查看主题代号，或 /rp help 查看帮助。"
-                )
-            )
-            return
-        if argument.strip() or detail_range.strip():
-            await event.send(
-                event.plain_result(f"一次只能指定一个主题。\n{self._theme_help()}")
-            )
-            return
 
         user_id = str(event.get_sender_id())
         logger.info(f"taiko_rp user_id: {user_id}")
@@ -937,14 +886,7 @@ class taikoRP(Star):
         festival = rp_festivals.BY_CODE.get(code)
         selected = festival.key if festival else rp_themes.manual_theme(code)
         if code and selected is None:
-            codes = "|".join(
-                [
-                    *RP_THEMES,
-                    *rp_themes.SEASON_SHORTCUTS,
-                    *(f.code for f in rp_festivals.FESTIVALS),
-                ]
-            )
-            await event.send(event.plain_result(f"用法：/rp_test 0~100 [{codes}]"))
+            await event.send(event.plain_result("用法：/rp_test 0~100 [主题代号]"))
             return
         record = self.database.build_record(rp_value=rp_score)
         record = self._decorate_record(record, event.get_sender_name())

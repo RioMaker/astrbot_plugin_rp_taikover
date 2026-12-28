@@ -43,9 +43,10 @@ def _draft(data: object, config) -> tuple[bool, bool, dict]:
     if type(festivals) is not bool:
         raise ValueError("请选择是否开启节日模式。")
     plan = themes.validate_plan(data.get("plan"))
-    if "festivals" not in data["plan"]:
-        # 防止仍在使用旧页面的管理员保存时覆盖已关闭的节日。
-        plan["festivals"] = themes.read_plan(config)["festivals"]
+    # 旧页面只提交自己认识的字段，不能借此重新开放已关闭的主题。
+    for field in ("festivals", "public_themes"):
+        if field not in data["plan"]:
+            plan[field] = themes.read_plan(config)[field]
     return data["enabled"], festivals, plan
 
 
@@ -65,6 +66,7 @@ def _preview(
     result = themes.resolve(
         plan, enabled, fallback, when, festival_enabled=festival_enabled
     )
+    result["theme_list"] = themes.theme_list(result["public_themes"])
     result["calendar"] = {
         "year": schedule.year,
         "zodiac": schedule.zodiac,
@@ -115,6 +117,14 @@ class ThemePage:
             warning = "已保存的规则无法读取，目前沿用全局主题。下方展示初始方案，保存后将覆盖原规则。"
             plan = themes.default_plan()
         fallback = self.renderer.global_theme
+        # 损坏的排期不会开放手动代号。编辑区仍提供可恢复的初始方案。
+        current = _preview(
+            {**plan, "public_themes": []} if warning else plan,
+            enabled and not warning,
+            festival_enabled and not warning,
+            fallback,
+            now,
+        )
         return {
             "enabled": enabled,
             "festival_enabled": festival_enabled,
@@ -137,13 +147,7 @@ class ThemePage:
                 }
                 for f in rp_festivals.FESTIVALS
             ],
-            "current": _preview(
-                plan,
-                enabled and not warning,
-                festival_enabled and not warning,
-                fallback,
-                now,
-            ),
+            "current": current,
         }
 
     async def get(self):

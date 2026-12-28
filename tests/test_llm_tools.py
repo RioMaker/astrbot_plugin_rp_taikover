@@ -7,7 +7,7 @@ import sys
 import types
 from collections import namedtuple
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock
 
@@ -126,6 +126,8 @@ def plugin(tmp_path, monkeypatch):
         instance.renderer = main.RpImageRenderer(
             instance.resource_dir, instance.rank_catalog
         )
+        instance.config = instance.renderer._config
+        instance.admins_id = set()
         instance.send_rendered_rp = AsyncMock()
         yield instance
     finally:
@@ -212,7 +214,11 @@ def test_global_theme_used_for_group_private_tool_and_preview(
     monkeypatch.setattr(main, "LEGACY_DB_PATH", tmp_path / "missing.db")
     monkeypatch.setattr(main.Comp, "At", lambda qq: qq, raising=False)
     context = types.SimpleNamespace(get_config=lambda: {"admins_id": ["admin"]})
-    config = {"GLOBAL_THEME": "default", "USE_KEKEZI_BACKGROUND": True, "FESTIVAL_MODE": False}
+    config = {
+        "GLOBAL_THEME": "default",
+        "USE_KEKEZI_BACKGROUND": True,
+        "FESTIVAL_MODE": False,
+    }
     instance = main.taikoRP(context, config)
     renderer = instance.renderer
     renderer._kekezi_background = Mock(wraps=renderer._kekezi_background)
@@ -239,10 +245,17 @@ def test_theme_codes_render_concurrently_without_changing_global_or_daily_rp(
 ):
     main = sys.modules[type(plugin).__module__]
     monkeypatch.setattr(main.Comp, "At", lambda qq: qq, raising=False)
-    config = {"GLOBAL_THEME": "kekezi_cosmos", "FESTIVAL_MODE": False}
-    plugin.renderer = main.RpImageRenderer(
-        plugin.resource_dir, plugin.rank_catalog, config
+    config = plugin.config
+    themes = main.rp_themes
+    plan = themes.default_plan()
+    plan["seasons"] = {key: list(themes.THEME_NAMES) for key in themes.TERMS}
+    config.update(
+        GLOBAL_THEME=themes.COSMOS,
+        SEASON_MODE=True,
+        FESTIVAL_MODE=False,
+        THEME_SCHEDULE=json.dumps(plan),
     )
+    original = dict(config)
     del plugin.send_rendered_rp  # 同时走真实渲染、消息发送与临时文件清理流程
 
     class Capture(FakeEvent):
@@ -257,7 +270,7 @@ def test_theme_codes_render_concurrently_without_changing_global_or_daily_rp(
         assert not event.path.exists()
         return event.messages[-1]
 
-    codes = [*main.RP_THEMES, ""]
+    codes = [*themes.RP_THEMES, ""]
     groups = ("group-a", "group-b", "")
 
     async def run():
@@ -266,7 +279,8 @@ def test_theme_codes_render_concurrently_without_changing_global_or_daily_rp(
         )
 
     images = dict(zip(codes, asyncio.run(run())))
-    assert images.pop("") == images["星"]
+    auto = images.pop("")
+    assert auto in images.values()
     assert len(set(images.values())) == len(images) == 12
     for season, options in (
         ("春", ("春车", "春花", "春兔")),
@@ -274,7 +288,7 @@ def test_theme_codes_render_concurrently_without_changing_global_or_daily_rp(
         ("冬", ("冬雪", "冬饼", "冬鲸")),
     ):
         assert asyncio.run(draw(season, "")) in {images[code] for code in options}
-    assert config == {"GLOBAL_THEME": "kekezi_cosmos", "FESTIVAL_MODE": False}
+    assert config == original
     assert len(plugin.database.get_recent_records("user-1")) == 1
     record = plugin.database.get_today_record("user-1")
     for group in ("group-a", "group-b"):
@@ -282,6 +296,8 @@ def test_theme_codes_render_concurrently_without_changing_global_or_daily_rp(
             plugin.database.get_group_leaderboard(f"test:{group}")[0]["luck_value"]
             == record["luck_value"]
         )
+    config["SEASON_MODE"] = False
+    assert asyncio.run(draw("", "")) == images["星"]
     config["GLOBAL_THEME"] = "kekezi_winter"
     assert asyncio.run(draw("", "")) == images["冬雪"]
     config["GLOBAL_THEME"] = "kekezi_summer"
@@ -292,44 +308,104 @@ def test_theme_codes_render_concurrently_without_changing_global_or_daily_rp(
     plan["seasons"] = {key: ["kekezi_spring_train"] for key in plan["seasons"]}
     config.update(SEASON_MODE=True, THEME_SCHEDULE=json.dumps(plan))
     assert asyncio.run(draw("", "")) == images["春车"]
-    assert asyncio.run(draw("春兔", "group-b")) == images["春兔"]
+    blocked = FakeEvent(group_id="group-b")
+    asyncio.run(plugin.rp(blocked, "春兔"))
+    assert "当前未开放" in blocked.messages[0]
+    assert asyncio.run(draw("春", "group-b")) == images["春车"]
     assert asyncio.run(draw("", "group-b")) == images["春车"]
     assert plugin.database.get_today_record("user-1") == record
 
 
 def test_theme_list_and_invalid_codes_never_draw(plugin):
-    plugin.renderer._config["GLOBAL_THEME"] = "kekezi_winter"
-    for args in [("主题",), ("雪",), ("冬", "星"), ("夏", "冬"), ("默认", "", "冬")]:
+    plugin.config.update(GLOBAL_THEME="kekezi_winter", FESTIVAL_MODE=False)
+    for args in [
+        ("主题",),
+        ("主题", "冬"),
+        ("主题", "", "星"),
+        ("雪",),
+        ("冬", "星"),
+        ("夏", "冬"),
+        ("默认", "", "冬"),
+        ("冬饼",),
+        ("夏",),
+        ("默认",),
+    ]:
         event = FakeEvent()
         asyncio.run(plugin.rp(event, *args))
         assert event.stopped and len(event.messages) == 1
         if args == ("主题",):
             listing = event.messages[0]
-            assert "/rp 冬雪　冬季雪球（当前全局主题）" in listing
-            assert "/rp 冬饼　姜饼工坊" in listing
-            assert "/rp 冬鲸　极光鲸航" in listing
-            assert "/rp 冬　随机查看三套冬季主题之一" in listing
-            assert "/rp 夏　可可子夏季花火大会" in listing
-            assert all(
-                f"/rp {code}　" in listing
-                for code in ("春", "春车", "春花", "春兔", "秋", "秋枫", "秋栗", "秋月")
-            )
-            assert "/rp 星　可可子宇宙" in listing and "/rp 默认　默认主题" in listing
+            assert "冬雪　冬季雪球" in listing
+            assert listing.count("/rp") == 1 and "示例：/rp 冬雪" in listing
+            assert "姜饼工坊" not in listing and "默认主题" not in listing
+            assert "极光鲸航" not in listing and "夏季花火" not in listing
         else:
             assert "主题" in event.messages[0]
+            assert (
+                "冬季雪球" not in event.messages[0] and "示例" not in event.messages[0]
+            )
     plugin.send_rendered_rp.assert_not_awaited()
     assert plugin.database.get_today_record("user-1") is None
 
 
+def test_only_public_event_choices_work_during_target_minutes(plugin, monkeypatch):
+    main = sys.modules[type(plugin).__module__]
+    themes = main.rp_themes
+    clock = Mock(wraps=datetime)
+    monkeypatch.setattr(themes, "datetime", clock)
+    plan = themes.default_plan()
+    plan["public_themes"] = [themes.WINTER_WHALE, themes.COSMOS]
+    plan["events"] = [
+        {
+            "name": "跨年",
+            "start": "12-31T23:59",
+            "end": "01-01T00:00",
+            "enabled": True,
+            "repeat": "yearly",
+            "themes": [themes.COSMOS, themes.SUMMER],
+        }
+    ]
+    plugin.config.update(THEME_SCHEDULE=json.dumps(plan), SEASON_MODE=True)
+    for stamp, expected, code, blocked in [
+        ("2026-12-31T23:58:59", themes.WINTER_WHALE, "冬鲸", "星"),
+        ("2026-12-31T23:59:00", themes.COSMOS, "星", "冬鲸"),
+        ("2027-01-01T00:00:59", themes.COSMOS, "星", "冬"),
+        ("2027-01-01T00:01:00", themes.WINTER_WHALE, "冬鲸", "星"),
+    ]:
+        clock.now.return_value = datetime.fromisoformat(stamp).replace(
+            tzinfo=themes.CHINA_TZ
+        )
+        sender = FakeEvent()
+        asyncio.run(plugin.rp(sender, "主题"))
+        assert f"示例：/rp {code}" in sender.messages[0]
+        assert sender.messages[0].count("/rp") == 1
+        assert "可可子夏季花火大会" not in sender.messages[0]
+        assert (
+            themes.draw_theme(plugin.config, plugin.renderer.global_theme) == expected
+        )
+        asyncio.run(plugin.rp(sender, code))
+        assert plugin.send_rendered_rp.await_args.kwargs["theme"] == expected
+        plugin.send_rendered_rp.reset_mock()
+        for denied in (blocked, "夏", "冬雪", "默认"):
+            event = FakeEvent("denied")
+            asyncio.run(plugin.rp(event, denied))
+            assert "当前未开放" in event.messages[0]
+        plugin.send_rendered_rp.assert_not_awaited()
+        assert plugin.database.get_today_record("denied") is None
+
+
 def test_festival_calendar_and_closed_themes_never_claim_rp(plugin, monkeypatch):
     main = sys.modules[type(plugin).__module__]
+    clock = Mock(wraps=datetime)
+    clock.now.return_value = datetime(2028, 1, 29, 12, tzinfo=main.rp_themes.CHINA_TZ)
+    monkeypatch.setattr(main.rp_themes, "datetime", clock)
     monkeypatch.setattr(
         main.LuckDatabase, "today_string", staticmethod(lambda: "2028-01-29")
     )
-    plugin.config = {"FESTIVAL_MODE": True}
+    plugin.config["FESTIVAL_MODE"] = True
     for args, expected in [
         (("节日", "2027"), "02/09"),
-        (("节日", "2028"), "仅羊年正月初四开放"),
+        (("春节", "2028"), "猴年"),
         (("春节", "1899"), "用法"),
         (("节日", "2027", "1"), "用法"),
         (("开泰",), "当前未开放"),
@@ -338,25 +414,45 @@ def test_festival_calendar_and_closed_themes_never_claim_rp(plugin, monkeypatch)
         event = FakeEvent()
         asyncio.run(plugin.rp(event, *args))
         assert event.stopped and expected in event.messages[0]
+        assert all(
+            f.name not in event.messages[0] and f"/rp {f.code}" not in event.messages[0]
+            for f in main.rp_festivals.FESTIVALS
+        )
     plugin.send_rendered_rp.assert_not_awaited()
     assert plugin.database.storage_stats()["record_count"] == 0
 
 
 def test_sheep_theme_only_on_enabled_holiday_and_admin_preview(plugin, monkeypatch):
     main = sys.modules[type(plugin).__module__]
+    clock = Mock(wraps=datetime)
+    clock.now.return_value = datetime(2027, 2, 9, 12, tzinfo=main.rp_themes.CHINA_TZ)
+    monkeypatch.setattr(main.rp_themes, "datetime", clock)
     monkeypatch.setattr(
         main.LuckDatabase, "today_string", staticmethod(lambda: "2027-02-09")
     )
-    plugin.config = {"FESTIVAL_MODE": False}
+    plugin.config["FESTIVAL_MODE"] = False
     event = FakeEvent()
     asyncio.run(plugin.rp(event, "开泰"))
     assert "当前未开放" in event.messages[0]
     assert plugin.database.storage_stats()["record_count"] == 0
     plugin.config["FESTIVAL_MODE"] = True
+    asyncio.run(plugin.rp(event, "主题"))
+    assert "开泰　三阳开泰" in event.messages[-1]
+    assert event.messages[-1].count("/rp") == 1 and "/rp 开泰" in event.messages[-1]
     for code in ("开泰", "三阳开泰"):
         asyncio.run(plugin.rp(event, code))
         assert plugin.send_rendered_rp.await_args.kwargs["theme"] == "kekezi_cny_sheep"
     assert plugin.database.storage_stats()["record_count"] == 1
+    plugin.send_rendered_rp.reset_mock()
+    plan = main.rp_themes.default_plan()
+    plan["public_themes"].remove("kekezi_cny_sheep")
+    plugin.config["THEME_SCHEDULE"] = json.dumps(plan)
+    for code in ("开泰", "三阳开泰"):
+        denied = FakeEvent("new")
+        asyncio.run(plugin.rp(denied, code))
+        assert "当前未开放" in denied.messages[0]
+    plugin.send_rendered_rp.assert_not_awaited()
+    assert plugin.database.get_today_record("new") is None
     plugin.admins_id = {"admin"}
     plugin.config["FESTIVAL_MODE"] = False
     for f in main.rp_festivals.FESTIVALS:
@@ -789,38 +885,18 @@ def test_points_command_rejects_other_account_argument(plugin):
     assert plugin.database.storage_stats()["record_count"] == 0
 
 
-def test_missing_help_image_falls_back_to_public_commands(plugin, tmp_path):
+def test_missing_help_image_reports_failure_without_a_command_list(plugin, tmp_path):
     plugin.resource_dir = tmp_path / "missing-resource"
     event = FakeEvent()
     asyncio.run(plugin.help(event))
-    assert len(event.messages) == 1
-    text = event.messages[0]
-    for command in (
-        "/rp 主题",
-        "/rp 夏",
-        "/rp 冬",
-        "/rp 星",
-        "/rp 默认",
-        "/rp 统计",
-        "/rp 历史",
-        "/rp 排行榜",
-        "/rp 帮助",
-        "/rp help",
-        "/rp帮助",
-        "/rphelp",
-    ):
-        assert command in text
-    assert "可可子宇宙" in text
-    assert "积分" not in text
-    for command in ("/rp 存储", "/rp 清理", "/rp_test", "/rp_init"):
-        assert command not in text
+    assert event.messages == ["帮助图片暂时无法发送，请稍后重试。"]
     assert event.stopped
     assert plugin.database.storage_stats()["record_count"] == 0
 
 
 @pytest.fixture
 def help_image(plugin, tmp_path):
-    source = ROOT / "resource/help/rp-help-taiko-kekezi.jpg"
+    source = ROOT / "resource/help/rp-help-taiko-v2.jpg"
     plugin.resource_dir = tmp_path / "help-resource"
     image = plugin.resource_dir / "help" / source.name
     image.parent.mkdir(parents=True)
@@ -843,16 +919,14 @@ def test_spaced_help_commands_send_one_image_without_drawing(
     assert plugin.database.storage_stats()["record_count"] == 0
 
 
-def test_help_attaches_theme_shortcuts_to_the_same_image_message(plugin, help_image):
+def test_help_does_not_append_text_to_the_image(plugin, help_image):
     event = FakeEvent()
     result = Mock()
     event.image_result = Mock(return_value=result)
     asyncio.run(plugin.rp(event, "帮助"))
     assert event.messages == [result]
     event.image_result.assert_called_once_with(str(help_image.absolute()))
-    result.message.assert_called_once()
-    for code in ("主题", "默认", "星", "冬", "夏"):
-        assert f"/rp {code}" in result.message.call_args.args[0]
+    result.message.assert_not_called()
     plugin.send_rendered_rp.assert_not_awaited()
 
 
@@ -878,7 +952,7 @@ def test_help_preserves_bundled_image_for_repeated_requests(plugin, help_image):
 
 
 @pytest.mark.parametrize("failure_stage", ["build", "send"])
-def test_help_image_failure_falls_back_to_text(
+def test_help_image_failure_only_reports_error(
     plugin, help_image, monkeypatch, failure_stage
 ):
     event = FakeEvent()
@@ -904,11 +978,7 @@ def test_help_image_failure_falls_back_to_text(
     monkeypatch.setattr(event, "image_result", image_result)
     asyncio.run(plugin.help(event))
     image_result.assert_called_once_with(str(help_image.absolute()))
-    assert len(event.messages) == 1
-    assert "/rp 帮助" in event.messages[0]
-    assert "/rp 统计" in event.messages[0]
-    assert "积分" not in event.messages[0]
-    assert "internal-image" not in event.messages[0]
+    assert event.messages == ["帮助图片暂时无法发送，请稍后重试。"]
     assert event.stopped
     assert help_image.read_bytes() == original
     assert plugin.database.storage_stats()["record_count"] == 0
@@ -933,6 +1003,7 @@ def test_theme_page_save_preview_and_stale_edit(plugin, monkeypatch):
     initial = asyncio.run(page.get())
     assert not initial["enabled"] and "CANVAS_WIDTH" not in initial
     assert initial["festival_enabled"] and len(initial["festivals"]) == 8
+    assert len(initial["plan"]["public_themes"]) == 20
     data = {
         "enabled": True,
         "revision": initial["revision"],
@@ -940,10 +1011,16 @@ def test_theme_page_save_preview_and_stale_edit(plugin, monkeypatch):
         "when": "2027-03-10T09:30",
         "GLOBAL_THEME": "default",
     }
-    data["plan"]["seasons"]["spring"] = ["kekezi_spring_garden"]
+    data["plan"]["seasons"]["spring"] = ["kekezi_spring_garden", "kekezi_spring_train"]
+    data["plan"]["public_themes"] = ["kekezi_spring_garden", "kekezi_cny_sheep"]
     web.request.json.return_value = data
     preview = asyncio.run(page.preview())
     assert preview["themes"] == ["kekezi_spring_garden"]
+    assert preview["public_themes"] == preview["themes"]
+    assert (
+        "示例：/rp 春花" in preview["theme_list"]
+        and "春车" not in preview["theme_list"]
+    )
     assert preview["terms"]["spring"].startswith("2027-02-")
     data["when"] = "2027-02-09T00:00"
     preview = asyncio.run(page.preview())
@@ -977,9 +1054,22 @@ def test_theme_page_save_preview_and_stale_edit(plugin, monkeypatch):
     assert json.loads(config["THEME_SCHEDULE"]) == data["plan"]
     assert config["FESTIVAL_MODE"] is False and sheep not in result["plan"]["festivals"]
     assert asyncio.run(page.save())[0] == 409
+    # 旧标签页不知道返回表，即使重新提交安排也不能覆盖已保存的限制。
+    old_plan = dict(data["plan"])
+    old_plan.pop("public_themes")
+    web.request.json.return_value = {
+        **data,
+        "revision": result["revision"],
+        "plan": old_plan,
+    }
+    assert (
+        asyncio.run(page.save())["plan"]["public_themes"]
+        == data["plan"]["public_themes"]
+    )
     web.request.json.return_value = {"enabled": True, "plan": {}}
     assert asyncio.run(page.save())[0] == 400
-    assert config.save_config.call_count == 2
+    assert config.save_config.call_count == 3
     config["THEME_SCHEDULE"] = "{"
     recovered = asyncio.run(page.get())
     assert recovered["warning"] and recovered["current"]["source"] == "global"
+    assert recovered["current"]["public_themes"] == []

@@ -23,7 +23,7 @@ def renderer_and_data():
 
 
 def test_help_jpeg_is_compact_and_matches_png():
-    jpeg = ROOT / "resource/help/rp-help-taiko-kekezi.jpg"
+    jpeg = ROOT / "resource/help/rp-help-taiko-v2.jpg"
     png = jpeg.with_suffix(".png")
     assert jpeg.stat().st_size < 512 * 1024
     with Image.open(jpeg) as delivery, Image.open(png) as original:

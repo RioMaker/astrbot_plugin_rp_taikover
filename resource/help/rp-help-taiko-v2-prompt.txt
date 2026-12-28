@@ -1,0 +1,9 @@
+太鼓 RP 插件帮助图（v0.16.0 起）
+内置 image_gen 编辑 resource/help/rp-help-taiko-kekezi.jpg，保留无主题介绍的帮助图。
+发送版从同名 PNG 导出，原尺寸渐进式 JPEG，质量 76，4:2:0 色度采样。
+
+Use case: precise-object-edit
+Image 1 is the edit target, an existing Chinese 太鼓 RP plugin help poster. Keep the same exact full 1024 by 1536 portrait composition, border, characters, color, typography, and wording. Make just two local edits:
+1. In the dark blue illustration at the bottom left, erase BOTH lines of the advertisement “全局主题 · 可可子宇宙” and “启用后，6 种场景随 RP 分数变化” completely. Inpaint that small area with the continuing deep indigo night sky, a few sparkling stars and soft gold light from the glowing sun, seamlessly filling the panel down to its existing rounded bottom edge. Leave the cute crowned girl, her hands, hair and glowing sun exactly as they are. This panel should be illustration only, no text.
+2. Center the exact text “TAIKO RP” between the two drum icons in the very bottom yellow plaque, removing the version.
+Preserve the rest of the image without redrawing or changing any other lettering, digits, commands, spacing, or graphics. In particular preserve 太鼓 RP 插件帮助, /rp, /rp 统计, /rp 历史 [日期/条数], /rp 排行榜 [人数], /rp 帮助, /rp help, all examples, and the tips. No new content or words. No watermark.

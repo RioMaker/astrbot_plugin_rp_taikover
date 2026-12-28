@@ -135,8 +135,10 @@ def test_old_plan_preserves_selections_and_explicit_empty_list():
     assert themes.validate_plan({**plan, "festivals": [SHEEP, SHEEP]})["festivals"] == [
         SHEEP
     ]
-    assert not themes.selected_festivals({"FESTIVAL_MODE": False})
-    assert not themes.selected_festivals({"THEME_SCHEDULE": "!"})
+    assert not themes.festival_mode({"FESTIVAL_MODE": False})
+    assert not themes.current_pool(
+        {"THEME_SCHEDULE": "!"}, themes.DEFAULT, public_only=True
+    )
 
 
 @pytest.mark.parametrize(

@@ -48,13 +48,55 @@ RP_THEMES = {
     "秋月": (AUTUMN_MOON, "月见原的笛声"),
 }
 THEME_NAMES = dict(RP_THEMES.values())
+CATALOG = {key: (code, name) for code, (key, name) in RP_THEMES.items()}
+CATALOG.update({f.key: (f.code, f.name) for f in rp_festivals.FESTIVALS})
 TERMS = {"spring": "立春", "summer": "立夏", "autumn": "立秋", "winter": "立冬"}
 
 
 def manual_theme(code: str) -> str | None:
+    """管理员预览常驻主题，不受排期限制。"""
     if code in SEASON_SHORTCUTS:
         return random.choice(SEASON_SHORTCUTS[code])
     return RP_THEMES[code][0] if code in RP_THEMES else None
+
+
+def _public_codes(pool: list[str]) -> dict[str, tuple[str, ...]]:
+    """清单和点选共用代号表，季节简称也只能抽到表内的主题。"""
+    codes = {CATALOG[key][0]: (key,) for key in pool}
+    for code, group in SEASON_SHORTCUTS.items():
+        choices = tuple(key for key in pool if key in group)
+        if choices:
+            codes[code] = choices
+    return codes
+
+
+def public_theme(code: str, pool: list[str]) -> str | None:
+    festival = rp_festivals.BY_CODE.get(code)
+    choices = _public_codes(pool).get(festival.code if festival else code)
+    if not choices:
+        return None
+    return choices[0] if len(choices) == 1 else random.choice(choices)
+
+
+def theme_list(pool: list[str]) -> str:
+    if not pool:
+        return "当前没有可指定的主题。直接发送 /rp 查看今日 RP。"
+    lines = ["【当前可用主题】"]
+    for code, choices in _public_codes(pool).items():
+        if code in SEASON_SHORTCUTS:
+            label = (
+                f"{code}季随机（{len(choices)} 套）"
+                if len(choices) > 1
+                else f"同「{CATALOG[choices[0]][0]}」"
+            )
+        else:
+            label = CATALOG[choices[0]][1]
+        lines.append(f"{code}　{label}")
+    lines.append(
+        "默认随机选一套，分数和签文不变。" if len(pool) > 1 else "默认使用这套主题。"
+    )
+    lines.append(f"示例：/rp {CATALOG[pool[0]][0]}")
+    return "\n".join(lines)
 
 
 def default_plan() -> dict:
@@ -67,6 +109,7 @@ def default_plan() -> dict:
         },
         "events": [],
         "festivals": list(rp_festivals.BY_KEY),
+        "public_themes": list(CATALOG),
     }
 
 
@@ -90,9 +133,9 @@ def season_at(when: datetime) -> str:
     return season
 
 
-def _pool(themes: object) -> list[str]:
+def _pool(themes: object, catalog: dict = THEME_NAMES) -> list[str]:
     if not isinstance(themes, list) or any(
-        not isinstance(key, str) or key not in THEME_NAMES for key in themes
+        not isinstance(key, str) or key not in catalog for key in themes
     ):
         raise ValueError("主题列表包含未上架的主题，请重新选择。")
     # 即使重复提交同一个主题，也不能增加它的随机权重。
@@ -120,16 +163,14 @@ def validate_plan(data: object) -> dict:
         raise ValueError("四季主题设置不完整。")
     if not isinstance(events, list):
         raise TypeError("活动列表格式错误。")
-    # 老版本只有四季和活动。缺项采用初始安排，明确清空则继续停用。
-    selected = data.get("festivals", list(rp_festivals.BY_KEY))
-    if not isinstance(selected, list) or any(
-        not isinstance(k, str) or k not in rp_festivals.BY_KEY for k in selected
-    ):
-        raise ValueError("节日安排包含未知主题，请重新选择。")
+    # 旧版缺项时沿用原排期。显式清空返回表时不开放任何手动代号。
     clean = {
         "seasons": {k: _pool(seasons[k]) for k in TERMS},
         "events": [],
-        "festivals": list(dict.fromkeys(selected)),
+        "festivals": _pool(
+            data.get("festivals", list(rp_festivals.BY_KEY)), rp_festivals.BY_KEY
+        ),
+        "public_themes": _pool(data.get("public_themes", list(CATALOG)), CATALOG),
     }
     for rule in events:
         if not isinstance(rule, dict) or type(rule.get("enabled")) is not bool:
@@ -189,16 +230,19 @@ def resolve(
     *,
     festival_enabled: bool = True,
 ) -> dict:
-    """预览、帮助与实际绘制共用这一判断，只有绘制才抽选主题。"""
+    """按优先级寻找排期内且已勾选的主题。清单、点选、默认出图和预览共用。"""
     local = when.astimezone(CHINA_TZ)
     season = season_at(local)
-    source, pool, event = "global", [fallback], None
+    public = set(plan["public_themes"])
+    source, pool, event = "global", [], None
     if enabled:
         minute = local.strftime("%Y-%m-%dT%H:%M")
         for i, rule in enumerate(plan["events"]):
             if _active(rule, minute):
-                source, pool, event = "event", rule["themes"], i
-                break
+                pool = [key for key in rule["themes"] if key in public]
+                if pool:
+                    source, event = "event", i
+                    break
     # 自定义活动优先。节日开关与季节模式独立，关掉四季仍可保留春节。
     if event is None:
         festival = (
@@ -206,14 +250,20 @@ def resolve(
             if festival_enabled
             else None
         )
-        if festival:
+        if festival in public:
             source, pool = "festival", [festival]
-        elif enabled and plan["seasons"][season]:
-            source, pool = "season", plan["seasons"][season]
+        elif enabled:
+            pool = [key for key in plan["seasons"][season] if key in public]
+            if pool:
+                source = "season"
+    if not pool and fallback in public:
+        pool = [fallback]
     return {
         "season": season,
         "source": source,
-        "themes": pool,
+        # 未开放任何代号时，普通 /rp 仍能按全局配置出图。
+        "themes": pool or [fallback],
+        "public_themes": pool,
         "event": event,
         "when": local.strftime("%Y-%m-%dT%H:%M:%S"),
     }
@@ -223,28 +273,19 @@ def festival_mode(config) -> bool:
     return config.get("FESTIVAL_MODE", True) is True
 
 
-def selected_festivals(config) -> list[str]:
-    if not festival_mode(config):
-        return []
-    try:
-        return read_plan(config)["festivals"]
-    except (ValueError, TypeError, RecursionError):
-        return []
-
-
-def current_pool(config, fallback: str) -> list[str]:
-    enabled = config.get("SEASON_MODE") is True
-    festivals = festival_mode(config)
-    if not enabled and not festivals:
-        return [fallback]
+def current_pool(config, fallback: str, *, public_only: bool = False) -> list[str]:
     try:
         plan = read_plan(config)
     except (ValueError, TypeError, RecursionError):
-        # 手工修改配置出错时，保留原值供管理页提示，聊天仍可正常出图。
-        return [fallback]
+        # 配置损坏时保留自动出图，关闭手动代号，等待管理员修复。
+        return [] if public_only else [fallback]
     return resolve(
-        plan, enabled, fallback, datetime.now(CHINA_TZ), festival_enabled=festivals
-    )["themes"]
+        plan,
+        config.get("SEASON_MODE") is True,
+        fallback,
+        datetime.now(CHINA_TZ),
+        festival_enabled=festival_mode(config),
+    )["public_themes" if public_only else "themes"]
 
 
 def draw_theme(config, fallback: str) -> str:

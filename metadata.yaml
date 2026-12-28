@@ -1,12 +1,12 @@
 name: astrbot_plugin_taiko_rp
 display_name: taiko_今日人品
 desc: 太鼓达人のRP插件
-help: 使用 /rp 获取今日 RP。用 /rp 节日 查看春节日期，/rp 主题 查看列表，/rp 秋、/rp 秋枫、/rp 秋栗、/rp 秋月、/rp 春、/rp 春车、/rp 春花、/rp 春兔、/rp 夏、/rp 冬、/rp 冬雪、/rp 冬饼、/rp 冬鲸、/rp 星、/rp 默认 可单次换图。用 /rp 帮助 或 /rp help 查看帮助图，兼容 /rp帮助、/rphelp。支持 /rp 统计、/rp 历史 查看月历、/rp 历史 详情 查看签文、/rp 排行榜 和 LLM 工具调用。管理员可用 /rp 存储 与 /rp 清理
-version: 0.15.0
+help: 使用 /rp 获取今日 RP，/rp 主题 查看当前可用代号，/rp 节日 查看春节日历。用 /rp 帮助 或 /rp help 查看帮助图，兼容 /rp帮助、/rphelp。支持 /rp 统计、/rp 历史 查看月历、/rp 历史 详情 查看签文、/rp 排行榜 和 LLM 工具调用。管理员可用 /rp 存储 与 /rp 清理
+version: 0.16.0
 author: Rio
 repo: https://github.com/RioMaker/astrbot_plugin_rp_taikover.git
 views:
   - name: themes
     target: plugin_page
     title: RP 主题
-    description: 管理四季主题、春节限定与限时活动，按北京时间预览出图。
+    description: 管理返回主题表、四季、节日与限时活动，按北京时间预览可用代号和出图。

@@ -2,7 +2,7 @@
 
 为 AstrBot 提供每日 Taiko RP 运势、历史波动统计、群排行榜和可维护内容库。
 
-## 今日 RP 主题（v0.12.0）
+## 今日 RP 主题（v0.13.0）
 
 发送 `/rp 主题` 查看可用代号、当前全局主题和季节模式下的候选主题。查列表不会抽取 RP。直接发送 `/rp` 按当前设置选图，带上代号只指定这一次的图片。首次使用任一主题都会生成今日 RP，之后换图沿用同一天的分数、签文和日期，不会重复领取积分。
 
@@ -15,8 +15,11 @@
 | `/rp 春车` | 樱花号列车 | `kekezi_spring_train` | [列车](resource/background/spring/T90.jpg)驶过樱花与月夜，评级在车头牌上 |
 | `/rp 春花` | 秘密花园 | `kekezi_spring_garden` | 从枯苗到[云端花海](resource/background/spring/G100.jpg)，评级在花心 |
 | `/rp 春兔` | 樱饼兔的成长日记 | `kekezi_spring_rabbit` | 从掌心初遇到[飞往彩虹神社](resource/background/spring/R100.jpg)，评级在兔子肚皮上 |
+| `/rp 秋枫` | 枫川放灯夜 | `kekezi_autumn_maple` | 水灯从秋雨中亮起，评级落在和纸上，满分时[锦鲤跃过朱桥](resource/background/autumn/A100.jpg) |
+| `/rp 秋栗` | 栗鼠烘焙屋 | `kekezi_autumn_chestnut` | 和花栗鼠一起做甜点，评级落在[栗形饼干的糖霜](resource/background/autumn/B90.jpg)上 |
+| `/rp 秋月` | 月见原的笛声 | `kekezi_autumn_moon` | 月亮随笛声渐圆，评级映在月面上，满分登上[月宫太鼓舞台](resource/background/autumn/C100.jpg) |
 
-三套春季主题各有十档，低于 50 分不显示评级。`/rp 春` 随机选一套春季主题，全年可用，不受管理页勾选范围影响。管理员可以用 `/rp_test 0 春车`、`/rp_test 80 春花`、`/rp_test 100 春兔` 预览，不写入记录。
+春、秋各有三套主题，每套十档，低于 50 分不显示评级。`/rp 春` 和 `/rp 秋` 在相应季节的三套主题中随机选一套，全年可用，不受管理页勾选范围影响。管理员可以用 `/rp_test 0 春车`、`/rp_test 80 春花`、`/rp_test 100 春兔` 预览，不写入记录。
 
 管理员可在 AstrBot 的 **插件管理 → taiko_今日人品 → 配置 → 全局主题** 中选择并保存。季节模式默认关闭，群聊、私聊、未指定主题的 `/rp_test` 和 AI 生成的今日 RP 图片都使用全局主题。开启后，这些入口共用同一套自动选图规则。统计图、历史月历、排行榜和帮助图保持原样。
 
@@ -36,8 +39,10 @@ v0.8.0 引入的全局主题和旧开关迁移规则继续生效。之前开启�
 | --- | --- | --- |
 | 春 | 立春起至立夏前 | 樱花号列车、秘密花园、樱饼兔的成长日记 |
 | 夏 | 立夏起至立秋前 | 可可子夏季花火大会 |
-| 秋 | 立秋起至立冬前 | 沿用全局主题 |
+| 秋 | 立秋起至立冬前 | 枫川放灯夜、栗鼠烘焙屋、月见原的笛声 |
 | 冬 | 立冬起至次年立春前 | 可可子冬季 |
+
+**从 v0.12.0 升级**　未保存过安排时，开启季节模式即可使用新的秋季初始主题。已保存的四季勾选、空列表和活动保持原样。若原先秋季沿用全局主题，可在 **RP 主题 → 四季主题 → 秋季** 中勾选喜欢的套图并保存。
 
 活动使用公历和北京时间，包含开始与结束的整分钟。全天活动保持 00:00 到 23:59 即可。
 
@@ -48,6 +53,23 @@ v0.8.0 引入的全局主题和旧开关迁移规则继续生效。之前开启�
 | 跨年 | 每年重复 | 选 12 月 31 日至 1 月 2 日，结束月日在开始月日之前时自动跨年 |
 
 年度活动按月日匹配，单独指定 2 月 29 日只在闰年生效。活动示例不会自动添加到配置。管理页的 `SEASON_MODE` 和 `THEME_SCHEDULE` 由 AstrBot 插件配置持久化。备份时请保留这两项。
+
+### 秋季三套主题
+
+管理员可用 `/rp_test 0 秋枫`、`/rp_test 50 秋栗` 和 `/rp_test 100 秋月` 预览，也可以用 `/rp_test 93 秋` 随机查看秋季样卡。
+
+| RP | 评级 | 枫川放灯夜 | 栗鼠烘焙屋 | 月见原的笛声 |
+| --- | --- | --- | --- | --- |
+| 0 | 未评级 | [雨打残灯](resource/background/autumn/A00.jpg) | [最后一颗也焦了](resource/background/autumn/B00.jpg) | [无月之夜](resource/background/autumn/C00.jpg) |
+| 1–24 | 未评级 | [逆风](resource/background/autumn/A01.jpg) | [栗子失踪案](resource/background/autumn/B01.jpg) | [漏掉的拍子](resource/background/autumn/C01.jpg) |
+| 25–49 | 未评级 | [一叶小舟](resource/background/autumn/A25.jpg) | [分你一半](resource/background/autumn/B25.jpg) | [芒草在听](resource/background/autumn/C25.jpg) |
+| 50–59 | 白粋 | [借一星火](resource/background/autumn/A50.jpg) | [第一块饼干](resource/background/autumn/B50.jpg) | [月初生](resource/background/autumn/C50.jpg) |
+| 60–69 | 铜粋 | [水底第二盏](resource/background/autumn/A60.jpg) | [栗子小挞](resource/background/autumn/B60.jpg) | [弦月小调](resource/background/autumn/C60.jpg) |
+| 70–79 | 银粋 | [桥那头的回信](resource/background/autumn/A70.jpg) | [奶油打雪仗](resource/background/autumn/B70.jpg) | [银浪和声](resource/background/autumn/C70.jpg) |
+| 80–89 | 金雅 | [红叶引路](resource/background/autumn/A80.jpg) | [银杏窗开张](resource/background/autumn/B80.jpg) | [风送金辉](resource/background/autumn/C80.jpg) |
+| 90–94 | 粉雅 | [一河枫灯](resource/background/autumn/A90.jpg) | [栗子山出炉](resource/background/autumn/B90.jpg) | [一曲月圆](resource/background/autumn/C90.jpg) |
+| 95–99 | 紫雅 | [紫夜锦鲤](resource/background/autumn/A95.jpg) | [月光试吃会](resource/background/autumn/B95.jpg) | [紫霄月阶](resource/background/autumn/C95.jpg) |
+| 100 | 极 | [鲤跃天河](resource/background/autumn/A100.jpg) | [银杏树上的总店](resource/background/autumn/B100.jpg) | [月宫开演](resource/background/autumn/C100.jpg) |
 
 ### 可可子夏季花火大会
 
@@ -124,7 +146,7 @@ v0.7.3 加入了本人余额查询，与门禁插件共用账本。积分功能�
 ## 命令
 
 - `/rp` 生成或查看当天 RP，同一用户同一天始终返回同一条数据库记录。
-- `/rp 主题` 查看主题列表。用 `/rp 默认`、`/rp 星`、`/rp 冬`、`/rp 夏`、`/rp 春车`、`/rp 春花` 或 `/rp 春兔` 选择本次图片，`/rp 春` 随机选一套春季主题。
+- `/rp 主题` 查看主题列表。用 `/rp 秋枫`、`/rp 秋栗`、`/rp 秋月` 等指定本次主题，`/rp 春` 和 `/rp 秋` 可从对应季节的三套主题中随机选一套。
 - `/rp 统计`：绘制最近 30 条 RP 折线图，并统计该用户全部历史记录中各等级的数量；
 - `/rp 历史 [条数/月份]`：查看 RP 月历，默认最近 30 条，最多 365 条。可用 `/rp 历史 7` 查看最近 7 条，或用 `/rp 历史 2026-08` 查看整个 8 月；
 - `/rp 历史 详情 [条数/月份/日期]`：查看完整签文、幸运色、宜忌等内容。例如 `/rp 历史 详情 7`。查单日也可沿用 `/rp 历史 2026-08-01`；

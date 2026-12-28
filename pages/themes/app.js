@@ -155,8 +155,11 @@ function changed() {
   preview();
 }
 function gallery(target, selected, onChange) {
-  const order = data.themes.filter(t => t.code.startsWith("春"))
-    .concat(data.themes.filter(t => !t.code.startsWith("春")).reverse());
+  // 季节页先展示本季主题，活动编辑器始终使用固定的四季顺序。
+  const preferred = target === $("pool") ? seasons[tab] : "";
+  const groups = [preferred, ...Object.values(seasons), "星", "默"];
+  const order = [...data.themes].sort((a, b) =>
+    groups.indexOf(a.code[0]) - groups.indexOf(b.code[0]));
   target.replaceChildren();
   for (const {key, code, name} of order) {
     const label = el("label", null, "tile");

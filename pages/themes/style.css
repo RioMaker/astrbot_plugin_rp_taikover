@@ -59,6 +59,9 @@ header {background: var(--surface); border-bottom: 1px solid var(--line); positi
 .art[data-key=kekezi_spring_train] {background-image: url("./art/kekezi_spring_train.jpg")}
 .art[data-key=kekezi_spring_garden] {background-image: url("./art/kekezi_spring_garden.jpg")}
 .art[data-key=kekezi_spring_rabbit] {background-image: url("./art/kekezi_spring_rabbit.jpg")}
+.art[data-key=kekezi_autumn_maple] {background-image: url("./art/kekezi_autumn_maple.jpg")}
+.art[data-key=kekezi_autumn_chestnut] {background-image: url("./art/kekezi_autumn_chestnut.jpg")}
+.art[data-key=kekezi_autumn_moon] {background-image: url("./art/kekezi_autumn_moon.jpg")}
 #cover {position: absolute; inset: 0 0 0 49%; mask-image: linear-gradient(to right, transparent, black 38%); background-position: center 35%}
 .result {position: relative; width: 60%; overflow-wrap: anywhere}
 .eyebrow {color: var(--brand); font-size: 13px; font-weight: 600}

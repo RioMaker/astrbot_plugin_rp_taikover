@@ -6,6 +6,7 @@ from unittest.mock import Mock
 import pytest
 from PIL import Image
 
+import rp_autumn
 import rp_spring
 import rp_themes as themes
 from rp_core import CHINA_TZ, RankCatalog
@@ -51,7 +52,7 @@ def test_default_pools_and_global_fallback():
     for month, pool in [
         (3, list(themes.SPRING)),
         (6, [themes.SUMMER]),
-        (9, [themes.COSMOS]),
+        (9, list(themes.AUTUMN)),
         (12, [themes.WINTER]),
     ]:
         now = at(f"2026-{month:02d}-15")
@@ -176,18 +177,26 @@ def test_renderer_picks_again_per_request_and_manual_choice_wins(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "scenes", [rp_spring.TRAIN, rp_spring.GARDEN, rp_spring.RABBIT]
+    "season, scenes",
+    [
+        (rp_spring, rp_spring.TRAIN),
+        (rp_spring, rp_spring.GARDEN),
+        (rp_spring, rp_spring.RABBIT),
+        (rp_autumn, rp_autumn.MAPLE),
+        (rp_autumn, rp_autumn.CHESTNUT),
+        (rp_autumn, rp_autumn.MOON),
+    ],
 )
-def test_spring_files_and_grade_boundaries(scenes):
+def test_seasonal_files_and_grade_boundaries(season, scenes):
     assert [s.max_rp for s in scenes] == [0, 24, 49, 59, 69, 79, 89, 94, 99, 100]
     for scene in scenes:
         with Image.open(
-            ROOT / "resource/background/spring" / (scene.asset + ".jpg")
+            ROOT / "resource/background" / scene.folder / (scene.asset + ".jpg")
         ) as img:
             assert img.size == (1672, 941)
             img.verify()
     for score in range(101):
-        scene = rp_spring.scene_for_score(scenes, score)
+        scene = season.scene_for_score(scenes, score)
         assert (scene.orb is None) == (score < 50)
         assert scene.asset[0] == scenes[0].asset[0]
 
@@ -208,3 +217,37 @@ def test_catalog_and_page_assets_match_settings():
     assert [
         p.relative_to(ROOT).as_posix() for p in (ROOT / "pages").glob("*/index.html")
     ] == ["pages/themes/index.html"]
+
+
+def test_autumn_schedule_defaults_and_explicit_old_selections():
+    start = themes.season_starts(2027)["autumn"]
+    end = themes.season_starts(2027)["winter"]
+    plan = themes.read_plan({"THEME_SCHEDULE": ""})
+
+    def pick(when):
+        return themes.resolve(plan, True, themes.COSMOS, when)["themes"]
+
+    assert pick(start - timedelta(seconds=1)) == [themes.SUMMER]
+    assert pick(start) == list(themes.AUTUMN)
+    assert pick(end - timedelta(seconds=1)) == list(themes.AUTUMN)
+    assert pick(end) == [themes.WINTER]
+    # 旧版已经保存的空列表和手工选择，不能因为更新而被覆盖。
+    for saved in ([], [themes.SUMMER, themes.SPRING_RABBIT]):
+        plan["seasons"]["autumn"] = saved
+        plan["events"] = [
+            event("10-01T00:00", "10-03T23:59", themes=[themes.AUTUMN_MOON])
+        ]
+        plan = themes.read_plan({"THEME_SCHEDULE": json.dumps(plan)})
+        assert pick(start) == (saved or [themes.COSMOS])
+        assert pick(at("2027-10-02T12:30")) == [themes.AUTUMN_MOON]
+
+
+def test_random_autumn_shortcut_is_independent_of_scheduled_pool(monkeypatch):
+    choose = Mock(side_effect=list(themes.AUTUMN))
+    monkeypatch.setattr(themes.random, "choice", choose)
+    assert [themes.manual_theme("秋") for _ in range(3)] == list(themes.AUTUMN)
+    assert all(call.args == (themes.AUTUMN,) for call in choose.call_args_list)
+    assert [themes.manual_theme(key) for key in ("秋枫", "秋栗", "秋月")] == list(
+        themes.AUTUMN
+    )
+    assert choose.call_count == 3

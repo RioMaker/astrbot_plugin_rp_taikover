@@ -257,22 +257,22 @@ def test_theme_codes_render_concurrently_without_changing_global_or_daily_rp(
         assert not event.path.exists()
         return event.messages[-1]
 
+    codes = [*main.RP_THEMES, ""]
+    groups = ("group-a", "group-b", "")
+
     async def run():
         return await asyncio.gather(
-            draw("冬", "group-a"),
-            draw("星", ""),
-            draw("默认", "group-b"),
-            draw("夏", "group-a"),
-            draw("春车", "group-a"),
-            draw("春花", "group-b"),
-            draw("春兔", ""),
-            draw("", ""),
+            *(draw(code, groups[i % len(groups)]) for i, code in enumerate(codes))
         )
 
-    winter, cosmos, classic, summer, train, garden, rabbit, plain = asyncio.run(run())
-    assert len({winter, cosmos, classic, summer, train, garden, rabbit}) == 7
-    assert asyncio.run(draw("春", "")) in {train, garden, rabbit}
-    assert cosmos == plain
+    images = dict(zip(codes, asyncio.run(run())))
+    assert images.pop("") == images["星"]
+    assert len(set(images.values())) == len(images) == 10
+    for season, options in (
+        ("春", ("春车", "春花", "春兔")),
+        ("秋", ("秋枫", "秋栗", "秋月")),
+    ):
+        assert asyncio.run(draw(season, "")) in {images[code] for code in options}
     assert config == {"GLOBAL_THEME": "kekezi_cosmos"}
     assert len(plugin.database.get_recent_records("user-1")) == 1
     record = plugin.database.get_today_record("user-1")
@@ -282,17 +282,17 @@ def test_theme_codes_render_concurrently_without_changing_global_or_daily_rp(
             == record["luck_value"]
         )
     config["GLOBAL_THEME"] = "kekezi_winter"
-    assert asyncio.run(draw("", "")) == winter
+    assert asyncio.run(draw("", "")) == images["冬"]
     config["GLOBAL_THEME"] = "kekezi_summer"
-    assert asyncio.run(draw("", "")) == summer
+    assert asyncio.run(draw("", "")) == images["夏"]
     config["GLOBAL_THEME"] = "default"
-    assert asyncio.run(draw("", "")) == classic
+    assert asyncio.run(draw("", "")) == images["默认"]
     plan = main.rp_themes.default_plan()
     plan["seasons"] = {key: ["kekezi_spring_train"] for key in plan["seasons"]}
     config.update(SEASON_MODE=True, THEME_SCHEDULE=json.dumps(plan))
-    assert asyncio.run(draw("", "")) == train
-    assert asyncio.run(draw("春兔", "group-b")) == rabbit
-    assert asyncio.run(draw("", "group-b")) == train
+    assert asyncio.run(draw("", "")) == images["春车"]
+    assert asyncio.run(draw("春兔", "group-b")) == images["春兔"]
+    assert asyncio.run(draw("", "group-b")) == images["春车"]
     assert plugin.database.get_today_record("user-1") == record
 
 
@@ -307,7 +307,8 @@ def test_theme_list_and_invalid_codes_never_draw(plugin):
             assert "/rp 冬　可可子冬季（当前全局主题）" in listing
             assert "/rp 夏　可可子夏季花火大会" in listing
             assert all(
-                f"/rp {code}　" in listing for code in ("春", "春车", "春花", "春兔")
+                f"/rp {code}　" in listing
+                for code in ("春", "春车", "春花", "春兔", "秋", "秋枫", "秋栗", "秋月")
             )
             assert "/rp 星　可可子宇宙" in listing and "/rp 默认　默认主题" in listing
         else:
@@ -324,6 +325,9 @@ def test_theme_list_and_invalid_codes_never_draw(plugin):
         ("春车", "kekezi_spring_train"),
         ("春花", "kekezi_spring_garden"),
         ("春兔", "kekezi_spring_rabbit"),
+        ("秋枫", "kekezi_autumn_maple"),
+        ("秋栗", "kekezi_autumn_chestnut"),
+        ("秋月", "kekezi_autumn_moon"),
     ],
 )
 def test_admin_preview_theme_never_overwrites_daily_rp(plugin, code, theme):

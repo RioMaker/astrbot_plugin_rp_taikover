@@ -22,6 +22,11 @@ SPRING_TRAIN = "kekezi_spring_train"
 SPRING_GARDEN = "kekezi_spring_garden"
 SPRING_RABBIT = "kekezi_spring_rabbit"
 SPRING = (SPRING_TRAIN, SPRING_GARDEN, SPRING_RABBIT)
+AUTUMN_MAPLE = "kekezi_autumn_maple"
+AUTUMN_CHESTNUT = "kekezi_autumn_chestnut"
+AUTUMN_MOON = "kekezi_autumn_moon"
+AUTUMN = (AUTUMN_MAPLE, AUTUMN_CHESTNUT, AUTUMN_MOON)
+SEASON_SHORTCUTS = {"春": SPRING, "秋": AUTUMN}
 
 RP_THEMES = {
     "默认": (DEFAULT, "默认主题"),
@@ -31,14 +36,17 @@ RP_THEMES = {
     "春车": (SPRING_TRAIN, "樱花号列车"),
     "春花": (SPRING_GARDEN, "秘密花园"),
     "春兔": (SPRING_RABBIT, "樱饼兔的成长日记"),
+    "秋枫": (AUTUMN_MAPLE, "枫川放灯夜"),
+    "秋栗": (AUTUMN_CHESTNUT, "栗鼠烘焙屋"),
+    "秋月": (AUTUMN_MOON, "月见原的笛声"),
 }
 THEME_NAMES = dict(RP_THEMES.values())
 TERMS = {"spring": "立春", "summer": "立夏", "autumn": "立秋", "winter": "立冬"}
 
 
 def manual_theme(code: str) -> str | None:
-    if code == "春":
-        return random.choice(SPRING)
+    if code in SEASON_SHORTCUTS:
+        return random.choice(SEASON_SHORTCUTS[code])
     return RP_THEMES[code][0] if code in RP_THEMES else None
 
 
@@ -47,7 +55,7 @@ def default_plan() -> dict:
         "seasons": {
             "spring": list(SPRING),
             "summer": [SUMMER],
-            "autumn": [],
+            "autumn": list(AUTUMN),
             "winter": [WINTER],
         },
         "events": [],

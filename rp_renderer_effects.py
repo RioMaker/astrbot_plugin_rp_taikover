@@ -12,11 +12,20 @@ from PIL import Image as PILImage
 from PIL import ImageColor, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 if __package__:
-    from . import rp_cosmos, rp_kekezi, rp_spring, rp_summer, rp_themes, rp_winter
+    from . import (
+        rp_autumn,
+        rp_cosmos,
+        rp_kekezi,
+        rp_spring,
+        rp_summer,
+        rp_themes,
+        rp_winter,
+    )
     from .renderer_style import load_renderer_style
     from .rp_core import CHINA_TZ
     from .rp_renderer import RpImageRenderer as BaseRpImageRenderer
 else:  # 兼容 local_test/preview.py 和直接运行测试
+    import rp_autumn
     import rp_cosmos
     import rp_kekezi
     import rp_spring
@@ -40,6 +49,9 @@ class RpImageRenderer(BaseRpImageRenderer):
     SPRING_TRAIN_THEME = rp_themes.SPRING_TRAIN
     SPRING_GARDEN_THEME = rp_themes.SPRING_GARDEN
     SPRING_RABBIT_THEME = rp_themes.SPRING_RABBIT
+    AUTUMN_MAPLE_THEME = rp_themes.AUTUMN_MAPLE
+    AUTUMN_CHESTNUT_THEME = rp_themes.AUTUMN_CHESTNUT
+    AUTUMN_MOON_THEME = rp_themes.AUTUMN_MOON
 
     DAILY_FIELD_COLORS: ClassVar[dict[str, tuple[int, int, int]]] = {
         "fortune_text": (221, 143, 24),
@@ -672,6 +684,24 @@ class RpImageRenderer(BaseRpImageRenderer):
             rp_spring.scene_for_score(rp_spring.RABBIT, int(rp_data["luck_value"])),
         )
 
+    def _render_maple(self, rp_data: Mapping[str, Any]) -> PILImage.Image | None:
+        return self._render_kekezi(
+            rp_data,
+            rp_autumn.scene_for_score(rp_autumn.MAPLE, int(rp_data["luck_value"])),
+        )
+
+    def _render_chestnut(self, rp_data: Mapping[str, Any]) -> PILImage.Image | None:
+        return self._render_kekezi(
+            rp_data,
+            rp_autumn.scene_for_score(rp_autumn.CHESTNUT, int(rp_data["luck_value"])),
+        )
+
+    def _render_moon(self, rp_data: Mapping[str, Any]) -> PILImage.Image | None:
+        return self._render_kekezi(
+            rp_data,
+            rp_autumn.scene_for_score(rp_autumn.MOON, int(rp_data["luck_value"])),
+        )
+
     def _render_kekezi(
         self, rp_data: Mapping[str, Any], scene: Scene
     ) -> PILImage.Image | None:
@@ -1098,6 +1128,9 @@ class RpImageRenderer(BaseRpImageRenderer):
         SPRING_TRAIN_THEME: _render_train,
         SPRING_GARDEN_THEME: _render_garden,
         SPRING_RABBIT_THEME: _render_rabbit,
+        AUTUMN_MAPLE_THEME: _render_maple,
+        AUTUMN_CHESTNUT_THEME: _render_chestnut,
+        AUTUMN_MOON_THEME: _render_moon,
     }
 
     @property

@@ -79,7 +79,7 @@ def _migrate_legacy_theme(config: AstrBotConfig) -> None:
         logger.warning(f"taiko_rp：本次已切换主题，未能保存迁移后的配置（{exc}）")
 
 
-@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.12.0")
+@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.13.0")
 class taikoRP(Star):
     """每日 RP、历史统计与可扩展宜忌内容库。"""
 
@@ -575,7 +575,8 @@ class taikoRP(Star):
             f"/rp {code}　{name}" + ("（当前全局主题）" if key == current else "")
             for code, (key, name) in RP_THEMES.items()
         ]
-        lines.append("/rp 春　随机查看三套春季主题之一")
+        for season in rp_themes.SEASON_SHORTCUTS:
+            lines.append(f"/rp {season}　随机查看三套{season}季主题之一")
         config = getattr(self, "config", {})
         if config.get("SEASON_MODE") is True:
             pool = rp_themes.current_pool(config, current)
@@ -817,7 +818,7 @@ class taikoRP(Star):
         argument: str = "",
         detail_range: str = "",
     ):
-        """查看今日 RP。用 /rp 主题 查看列表，用 /rp 春车、/rp 春花、/rp 春兔 等指定本次主题。"""
+        """查看今日 RP。用 /rp 主题 查看列表，用 /rp 秋枫、/rp 秋栗、/rp 秋月 等指定本次主题。"""
         event.stop_event()
         normalized_action = action.strip().lower()
         if normalized_action == "积分":
@@ -883,7 +884,7 @@ class taikoRP(Star):
         code = theme.strip()
         selected = rp_themes.manual_theme(code)
         if code and selected is None:
-            codes = "|".join([*RP_THEMES, "春"])
+            codes = "|".join([*RP_THEMES, *rp_themes.SEASON_SHORTCUTS])
             await event.send(event.plain_result(f"用法：/rp_test 0~100 [{codes}]"))
             return
         record = self.database.build_record(rp_value=rp_score)

@@ -47,6 +47,12 @@ python local_test/preview.py --theme kekezi_summer --score 0 16 42 50 66 77 88 9
 python local_test/preview.py --theme kekezi_spring_train --score 0 16 42 50 66 77 88 93 99 100 --user-name 小咚 --output-dir local_test/output/train
 ```
 
+预览秋季三套主题可选用 `kekezi_autumn_maple`（秋枫）、`kekezi_autumn_chestnut`（秋栗）和 `kekezi_autumn_moon`（秋月）。下面的命令覆盖全部十个分档。
+
+```powershell
+python local_test/preview.py --theme kekezi_autumn_maple --score 0 16 42 50 66 77 88 93 99 100 --user-name 小咚 --output-dir local_test/output/autumn_maple
+```
+
 新增主题时，在 `RpImageRenderer.THEME_RENDERERS` 注册绘制方法，在 `rp_themes.py` 的 `RP_THEMES` 中添加聊天代号和显示名称，并在 `_conf_schema.json` 的 `GLOBAL_THEME` 中按相同顺序补充选项、名称和说明。预览脚本自动读取已注册的主题。管理页缩略图放在 `pages/themes/art/`，在同级的 `style.css` 中按主题键登记背景图。
 
 生成文件都放在 `local_test/output/`，该目录已设置为不纳入 Git。

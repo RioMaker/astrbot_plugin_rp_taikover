@@ -2,27 +2,25 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from pathlib import Path
-
 from PIL import Image
 
 if __package__:
-    from .rp_kekezi import Scene
+    from .rp_kekezi import SeasonalScene
 else:
-    from rp_kekezi import Scene
+    from rp_kekezi import SeasonalScene
 
 
-@dataclass(frozen=True)
-class WinterScene(Scene):
-    daylight: bool = True
+class WinterScene(SeasonalScene):
+    folder = "winter"
 
-    def artwork(self, resource_dir: Path, score: int, width: int) -> Image.Image | None:
-        # 原画宽度相差 1 像素，所有档位统一使用 16:9 画幅。
-        art = self.load(
-            resource_dir / "background" / "winter", width, round(width * 9 / 16)
-        )
-        return art.convert("RGBA") if art is not None else None
+    def column_layout(
+        self, side: int, row: int, height: int
+    ) -> tuple[float, float, int]:
+        span, x, y = super().column_layout(side, row, height)
+        if self.max_rp == 100 and side == 0:
+            # 左列避让雪人。
+            span, x = 0.207, 0.123
+        return span, x, y
 
     def shade_for_text(self, art: Image.Image) -> Image.Image:
         # 满分时让出冰城堡，初雪成团时避开靠近底边的小雪球。
@@ -57,53 +55,3 @@ def scene_for_score(score: int) -> WinterScene:
     if not 0 <= score <= 100:
         raise ValueError("RP 必须在 0 到 100 之间")
     return next(scene for scene in SCENES if score <= scene.max_rp)
-
-
-_CLAUSE_STARTS = (
-    "不要",
-    "没保存",
-    "因为",
-    "就",
-    "才",
-    "跟着",
-    "别",
-    "再",
-    "可以",
-    "如果",
-    "还是",
-    "容易",
-    "记得",
-    "需要",
-    "之后",
-    "可能",
-    "建议",
-    "忘记",
-    "但是",
-    "不然",
-)
-_TAIKO_TERMS = {"音符", "太鼓", "全良", "全连"}
-
-
-def balance_lines(draw, font, span: int, lines: list[str]) -> list[str]:
-    """优先在标点或分句处折行，避免孤字或拆开英文单词。"""
-    text = "".join(lines)
-    marks = "，。？！、,.!?；："
-    choices = []
-    for pos in range(2, len(text) - 1):
-        left, right = text[:pos], text[pos:]
-        if right[0] in marks + "）】”》」" or left[-1] in "（【“《「":
-            continue
-        pair = text[pos - 1 : pos + 1]
-        if (pair.isascii() and pair.isalnum()) or pair in _TAIKO_TERMS:
-            continue
-        a, b = draw.textlength(left, font=font), draw.textlength(right, font=font)
-        if max(a, b) > span:
-            continue
-        priority = (
-            0 if left[-1] in marks else 1 if right.startswith(_CLAUSE_STARTS) else 2
-        )
-        choices.append((priority, abs(a - b), -pos))
-    if not choices:
-        return lines
-    split = -min(choices)[2]
-    return [text[:split], text[split:]]

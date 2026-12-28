@@ -258,11 +258,15 @@ def test_theme_codes_render_concurrently_without_changing_global_or_daily_rp(
 
     async def run():
         return await asyncio.gather(
-            draw("冬", "group-a"), draw("星", ""), draw("默认", "group-b"), draw("", "")
+            draw("冬", "group-a"),
+            draw("星", ""),
+            draw("默认", "group-b"),
+            draw("夏", "group-a"),
+            draw("", ""),
         )
 
-    winter, cosmos, classic, plain = asyncio.run(run())
-    assert len({winter, cosmos, classic}) == 3
+    winter, cosmos, classic, summer, plain = asyncio.run(run())
+    assert len({winter, cosmos, classic, summer}) == 4
     assert cosmos == plain
     assert config == {"GLOBAL_THEME": "kekezi_cosmos"}
     assert len(plugin.database.get_recent_records("user-1")) == 1
@@ -274,6 +278,8 @@ def test_theme_codes_render_concurrently_without_changing_global_or_daily_rp(
         )
     config["GLOBAL_THEME"] = "kekezi_winter"
     assert asyncio.run(draw("", "")) == winter
+    config["GLOBAL_THEME"] = "kekezi_summer"
+    assert asyncio.run(draw("", "")) == summer
     config["GLOBAL_THEME"] = "default"
     assert asyncio.run(draw("", "")) == classic
     assert plugin.database.get_today_record("user-1") == record
@@ -281,13 +287,14 @@ def test_theme_codes_render_concurrently_without_changing_global_or_daily_rp(
 
 def test_theme_list_and_invalid_codes_never_draw(plugin):
     plugin.renderer._config["GLOBAL_THEME"] = "kekezi_winter"
-    for args in [("主题",), ("雪",), ("冬", "星"), ("默认", "", "冬")]:
+    for args in [("主题",), ("雪",), ("冬", "星"), ("夏", "冬"), ("默认", "", "冬")]:
         event = FakeEvent()
         asyncio.run(plugin.rp(event, *args))
         assert event.stopped and len(event.messages) == 1
         if args == ("主题",):
             listing = event.messages[0]
             assert "/rp 冬　可可子冬季（当前全局主题）" in listing
+            assert "/rp 夏　可可子夏季花火大会" in listing
             assert "/rp 星　可可子宇宙" in listing and "/rp 默认　默认主题" in listing
         else:
             assert "主题" in event.messages[0]
@@ -295,16 +302,19 @@ def test_theme_list_and_invalid_codes_never_draw(plugin):
     assert plugin.database.get_today_record("user-1") is None
 
 
-def test_admin_preview_theme_never_overwrites_daily_rp(plugin):
+@pytest.mark.parametrize(
+    "code,theme", [("冬", "kekezi_winter"), ("夏", "kekezi_summer")]
+)
+def test_admin_preview_theme_never_overwrites_daily_rp(plugin, code, theme):
     plugin.admins_id = {"admin"}
     event = FakeEvent("admin")
-    asyncio.run(plugin.rp_test(event, 100, "冬"))
+    asyncio.run(plugin.rp_test(event, 100, code))
     call = plugin.send_rendered_rp.await_args
-    assert call.kwargs["theme"] == "kekezi_winter"
+    assert call.kwargs["theme"] == theme
     assert call.args[1]["rp_id"] == "ji"
     asyncio.run(plugin.rp_test(event, 100, "未知"))
     assert "用法" in event.messages[-1]
-    asyncio.run(plugin.rp_test(FakeEvent(), 100, "冬"))
+    asyncio.run(plugin.rp_test(FakeEvent(), 100, code))
     plugin.send_rendered_rp.assert_awaited_once()
     assert plugin.database.storage_stats()["record_count"] == 0
 
@@ -712,6 +722,7 @@ def test_missing_help_image_falls_back_to_public_commands(plugin, tmp_path):
     text = event.messages[0]
     for command in (
         "/rp 主题",
+        "/rp 夏",
         "/rp 冬",
         "/rp 星",
         "/rp 默认",
@@ -765,7 +776,7 @@ def test_help_attaches_theme_shortcuts_to_the_same_image_message(plugin, help_im
     assert event.messages == [result]
     event.image_result.assert_called_once_with(str(help_image.absolute()))
     result.message.assert_called_once()
-    for code in ("主题", "默认", "星", "冬"):
+    for code in ("主题", "默认", "星", "冬", "夏"):
         assert f"/rp {code}" in result.message.call_args.args[0]
     plugin.send_rendered_rp.assert_not_awaited()
 

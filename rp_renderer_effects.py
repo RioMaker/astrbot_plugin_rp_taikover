@@ -12,18 +12,20 @@ from PIL import Image as PILImage
 from PIL import ImageColor, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 if __package__:
-    from . import rp_cosmos, rp_winter
+    from . import rp_cosmos, rp_kekezi, rp_summer, rp_winter
     from .renderer_style import load_renderer_style
     from .rp_core import CHINA_TZ
     from .rp_renderer import RpImageRenderer as BaseRpImageRenderer
 else:  # 兼容 local_test/preview.py 和直接运行测试
     import rp_cosmos
+    import rp_kekezi
+    import rp_summer
     import rp_winter
     from renderer_style import load_renderer_style
     from rp_core import CHINA_TZ
     from rp_renderer import RpImageRenderer as BaseRpImageRenderer
 
-Scene = rp_cosmos.CosmicScene | rp_winter.WinterScene
+Scene = rp_cosmos.CosmicScene | rp_winter.WinterScene | rp_summer.SummerScene
 
 
 class RpImageRenderer(BaseRpImageRenderer):
@@ -32,6 +34,7 @@ class RpImageRenderer(BaseRpImageRenderer):
     DEFAULT_THEME = "default"
     COSMOS_THEME = "kekezi_cosmos"
     WINTER_THEME = "kekezi_winter"
+    SUMMER_THEME = "kekezi_summer"
 
     DAILY_FIELD_COLORS: ClassVar[dict[str, tuple[int, int, int]]] = {
         "fortune_text": (221, 143, 24),
@@ -641,6 +644,11 @@ class RpImageRenderer(BaseRpImageRenderer):
             rp_data, rp_winter.scene_for_score(int(rp_data["luck_value"]))
         )
 
+    def _render_summer(self, rp_data: Mapping[str, Any]) -> PILImage.Image | None:
+        return self._render_kekezi(
+            rp_data, rp_summer.scene_for_score(int(rp_data["luck_value"]))
+        )
+
     def _render_kekezi(
         self, rp_data: Mapping[str, Any], scene: Scene
     ) -> PILImage.Image | None:
@@ -654,9 +662,8 @@ class RpImageRenderer(BaseRpImageRenderer):
             return None
         width, top = art.size
         fields, labels = self._daily_fields(rp_data)
-        winter = isinstance(scene, rp_winter.WinterScene)
-        castle = winter and score == 100
-        if winter:
+        seasonal = isinstance(scene, rp_kekezi.SeasonalScene)
+        if seasonal:
             ink = (17, 41, 70) if scene.daylight else (244, 250, 255)
             shadow = scene.background if scene.daylight else "#020A1C"
         else:
@@ -679,13 +686,7 @@ class RpImageRenderer(BaseRpImageRenderer):
                 if bottom:
                     span, x, y = round(width * 0.32), round(width * 0.185), top + 34
                 else:
-                    span_ratio, x_ratio = (0.223, 0.137) if winter else (0.23, 0.14)
-                    y = round(top * (0.218 + row * 0.21))
-                    if castle:
-                        # 左列避让雪人，顶部露出冰城堡。
-                        if side == 0:
-                            span_ratio, x_ratio = 0.207, 0.123
-                        y += (36, 14, 1)[row]
+                    span_ratio, x_ratio, y = scene.column_layout(side, row, top)
                     span, x = round(width * span_ratio), round(width * x_ratio)
                 text = fields[field]
                 if field in {"taiko_bpm", "taiko_stars"}:
@@ -706,8 +707,8 @@ class RpImageRenderer(BaseRpImageRenderer):
                 )
                 if not bottom and len(lines) > 2:
                     continue
-                if winter and "\n" not in text and len(lines) == 2:
-                    lines = rp_winter.balance_lines(measure, font, span, lines)
+                if seasonal and "\n" not in text and len(lines) == 2:
+                    lines = rp_kekezi.balance_lines(measure, font, span, lines)
                 items.append((field, x if side == 0 else width - x, y, font, lines))
                 placed.add(field)
 
@@ -743,7 +744,7 @@ class RpImageRenderer(BaseRpImageRenderer):
                 rgb = self.DAILY_FIELD_COLORS.get(field, (148, 183, 239))
                 accent = (
                     tuple(round(channel * 0.70) for channel in rgb)
-                    if winter
+                    if seasonal and scene.daylight
                     else tuple(146 + round(channel * 0.45) for channel in rgb)
                 )
             label_half = round(measure.textlength(label, font=label_font) / 2)
@@ -783,7 +784,7 @@ class RpImageRenderer(BaseRpImageRenderer):
                     stroke_fill=shadow,
                 )
 
-        footer_score = winter or score >= 50
+        footer_score = seasonal or score >= 50
         if footer_score:
             draw.text(
                 (width // 2, top + 5),
@@ -1070,6 +1071,7 @@ class RpImageRenderer(BaseRpImageRenderer):
         DEFAULT_THEME: _render_default,
         COSMOS_THEME: _render_cosmos,
         WINTER_THEME: _render_winter,
+        SUMMER_THEME: _render_summer,
     }
 
     @property

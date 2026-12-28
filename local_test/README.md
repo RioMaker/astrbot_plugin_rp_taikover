@@ -35,6 +35,12 @@ python local_test/preview.py --theme kekezi_cosmos --score 0 15 35 65 88 100 --o
 python local_test/preview.py --theme kekezi_winter --score 0 15 49 50 60 70 80 90 95 100 --user-name 小咚 --output-dir local_test/output/winter
 ```
 
+预览 `/rp 夏` 的十个花火大会场景可运行
+
+```powershell
+python local_test/preview.py --theme kekezi_summer --score 0 16 42 50 66 77 88 93 99 100 --user-name 小咚 --output-dir local_test/output/summer
+```
+
 新增主题时，在 `RpImageRenderer.THEME_RENDERERS` 注册绘制方法，在 `main.py` 的 `RP_THEMES` 中添加聊天代号和显示名称，并在 `_conf_schema.json` 的 `GLOBAL_THEME` 中按相同顺序补充选项、名称和说明。预览脚本自动读取已注册的主题。
 
 生成文件都放在 `local_test/output/`，该目录已设置为不纳入 Git。

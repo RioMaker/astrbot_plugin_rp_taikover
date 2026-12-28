@@ -46,6 +46,7 @@ RP_THEMES = {
     "默认": (RpImageRenderer.DEFAULT_THEME, "默认主题"),
     "星": (RpImageRenderer.COSMOS_THEME, "可可子宇宙"),
     "冬": (RpImageRenderer.WINTER_THEME, "可可子冬季"),
+    "夏": (RpImageRenderer.SUMMER_THEME, "可可子夏季花火大会"),
 }
 
 INTRO_INFO = [
@@ -79,7 +80,7 @@ def _migrate_legacy_theme(config: AstrBotConfig) -> None:
         logger.warning(f"taiko_rp：本次已切换主题，未能保存迁移后的配置（{exc}）")
 
 
-@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.10.0")
+@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.11.0")
 class taikoRP(Star):
     """每日 RP、历史统计与可扩展宜忌内容库。"""
 
@@ -805,7 +806,7 @@ class taikoRP(Star):
         argument: str = "",
         detail_range: str = "",
     ):
-        """查看今日 RP。用 /rp 主题 查看列表，/rp 冬、/rp 星、/rp 默认 可指定本次主题。"""
+        """查看今日 RP。用 /rp 主题 查看列表，/rp 夏、/rp 冬、/rp 星、/rp 默认 可指定本次主题。"""
         event.stop_event()
         normalized_action = action.strip().lower()
         if normalized_action == "积分":
@@ -861,7 +862,7 @@ class taikoRP(Star):
     @filter.permission_type(PermissionType.ADMIN)
     @filter.command("rp_test")
     async def rp_test(self, event: AstrMessageEvent, rp_score: int, theme: str = ""):
-        """管理员指定分数和可选的主题代号预览，例如 /rp_test 100 冬。"""
+        """管理员指定分数和可选的主题代号预览，例如 /rp_test 100 夏。"""
         user_id = str(event.get_sender_id())
         if user_id not in self.admins_id:
             await event.send(event.plain_result("无权限，请联系管理员。"))

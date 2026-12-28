@@ -12,13 +12,18 @@ from PIL import Image as PILImage
 from PIL import ImageColor, ImageDraw, ImageEnhance, ImageFilter, ImageOps
 
 if __package__:
+    from . import rp_cosmos, rp_winter
     from .renderer_style import load_renderer_style
-    from .rp_cosmos import load_sky, scene_for_score, shade_for_text
+    from .rp_core import CHINA_TZ
     from .rp_renderer import RpImageRenderer as BaseRpImageRenderer
 else:  # 兼容 local_test/preview.py 和直接运行测试
+    import rp_cosmos
+    import rp_winter
     from renderer_style import load_renderer_style
-    from rp_cosmos import load_sky, scene_for_score, shade_for_text
+    from rp_core import CHINA_TZ
     from rp_renderer import RpImageRenderer as BaseRpImageRenderer
+
+Scene = rp_cosmos.CosmicScene | rp_winter.WinterScene
 
 
 class RpImageRenderer(BaseRpImageRenderer):
@@ -26,6 +31,7 @@ class RpImageRenderer(BaseRpImageRenderer):
 
     DEFAULT_THEME = "default"
     COSMOS_THEME = "kekezi_cosmos"
+    WINTER_THEME = "kekezi_winter"
 
     DAILY_FIELD_COLORS: ClassVar[dict[str, tuple[int, int, int]]] = {
         "fortune_text": (221, 143, 24),
@@ -599,19 +605,21 @@ class RpImageRenderer(BaseRpImageRenderer):
             )
 
     def _kekezi_background(
-        self, rp_value: int, icon_id: str, width: int
+        self, scene: Scene, rp_value: int, icon_id: str, width: int
     ) -> PILImage.Image | None:
-        """各个姿势按手中星体的实际位置对齐等级图标。"""
-        scene = scene_for_score(rp_value)
-        canvas = load_sky(self.resource_dir, rp_value, width)
+        """先对齐原画中的评级，再排文字，避免长签文或积分改变图标位置。"""
+        canvas = scene.artwork(self.resource_dir, rp_value, width)
         if canvas is None:
             return None
 
-        cx, cy, size = scene.badge(*canvas.size)
+        badge = scene.badge(*canvas.size)
+        if badge is None:
+            return canvas
+        cx, cy, size = badge
         icon = self._load_icon(icon_id, (size, size)) if rp_value >= 50 else None
         if icon:
             canvas.alpha_composite(icon, (cx - icon.width // 2, cy - icon.height // 2))
-        else:
+        elif isinstance(scene, rp_cosmos.CosmicScene):
             ImageDraw.Draw(canvas).text(
                 (cx, cy),
                 f"RP {rp_value}",
@@ -624,17 +632,36 @@ class RpImageRenderer(BaseRpImageRenderer):
         return canvas
 
     def _render_cosmos(self, rp_data: Mapping[str, Any]) -> PILImage.Image | None:
+        return self._render_kekezi(
+            rp_data, rp_cosmos.scene_for_score(int(rp_data["luck_value"]))
+        )
+
+    def _render_winter(self, rp_data: Mapping[str, Any]) -> PILImage.Image | None:
+        return self._render_kekezi(
+            rp_data, rp_winter.scene_for_score(int(rp_data["luck_value"]))
+        )
+
+    def _render_kekezi(
+        self, rp_data: Mapping[str, Any], scene: Scene
+    ) -> PILImage.Image | None:
         """左右两列避开双手。用户名、积分和长文只向插画下方延伸。"""
         score = int(rp_data["luck_value"])
         icon_id = str(rp_data.get("rp_id") or self.rank_catalog.for_score(score).icon)
-        art = self._kekezi_background(score, icon_id, max(960, self.canvas_width))
+        art = self._kekezi_background(
+            scene, score, icon_id, max(960, self.canvas_width)
+        )
         if art is None:
             return None
         width, top = art.size
         fields, labels = self._daily_fields(rp_data)
-        scene = scene_for_score(score)
-        ink = (226, 226, 235) if score == 0 else (250, 250, 255)
-        shadow = (1, 2, 11)
+        winter = isinstance(scene, rp_winter.WinterScene)
+        castle = winter and score == 100
+        if winter:
+            ink = (17, 41, 70) if scene.daylight else (244, 250, 255)
+            shadow = scene.background if scene.daylight else "#020A1C"
+        else:
+            ink = (226, 226, 235) if score == 0 else (250, 250, 255)
+            shadow = (1, 2, 11)
         measure = ImageDraw.Draw(art)
         items = []
         placed = set()
@@ -649,7 +676,17 @@ class RpImageRenderer(BaseRpImageRenderer):
                 if field not in fields:
                     continue
                 bottom = row == 3
-                span = round(width * (0.32 if bottom else 0.23))
+                if bottom:
+                    span, x, y = round(width * 0.32), round(width * 0.185), top + 34
+                else:
+                    span_ratio, x_ratio = (0.223, 0.137) if winter else (0.23, 0.14)
+                    y = round(top * (0.218 + row * 0.21))
+                    if castle:
+                        # 左列避让雪人，顶部露出冰城堡。
+                        if side == 0:
+                            span_ratio, x_ratio = 0.207, 0.123
+                        y += (36, 14, 1)[row]
+                    span, x = round(width * span_ratio), round(width * x_ratio)
                 text = fields[field]
                 if field in {"taiko_bpm", "taiko_stars"}:
                     text = text.replace("：", "\n", 1)
@@ -669,8 +706,8 @@ class RpImageRenderer(BaseRpImageRenderer):
                 )
                 if not bottom and len(lines) > 2:
                     continue
-                x = round(width * (0.185 if bottom else 0.14))
-                y = top + 34 if bottom else round(top * (0.218 + row * 0.21))
+                if winter and "\n" not in text and len(lines) == 2:
+                    lines = rp_winter.balance_lines(measure, font, span, lines)
                 items.append((field, x if side == 0 else width - x, y, font, lines))
                 placed.add(field)
 
@@ -695,8 +732,8 @@ class RpImageRenderer(BaseRpImageRenderer):
             items.append((field, width // 2, end + 20, font, lines))
             end += 48 + len(lines) * (font.size + 5)
 
-        canvas = PILImage.new("RGBA", (width, end + 6), scene.night)
-        canvas.paste(shade_for_text(art, scene))
+        canvas = PILImage.new("RGBA", (width, end + 6), scene.background)
+        canvas.paste(scene.shade_for_text(art))
         draw = ImageDraw.Draw(canvas)
         label_font = self.font(19, bold=True)
         for field, x, y, font, lines in items:
@@ -704,7 +741,11 @@ class RpImageRenderer(BaseRpImageRenderer):
             accent = scene.accent
             if score == 100:
                 rgb = self.DAILY_FIELD_COLORS.get(field, (148, 183, 239))
-                accent = tuple(146 + round(channel * 0.45) for channel in rgb)
+                accent = (
+                    tuple(round(channel * 0.70) for channel in rgb)
+                    if winter
+                    else tuple(146 + round(channel * 0.45) for channel in rgb)
+                )
             label_half = round(measure.textlength(label, font=label_font) / 2)
             for sign in (-1, 1):
                 dx = x + sign * (label_half + 16)
@@ -742,7 +783,8 @@ class RpImageRenderer(BaseRpImageRenderer):
                     stroke_fill=shadow,
                 )
 
-        if score >= 50:
+        footer_score = winter or score >= 50
+        if footer_score:
             draw.text(
                 (width // 2, top + 5),
                 f"RP {score}",
@@ -750,12 +792,12 @@ class RpImageRenderer(BaseRpImageRenderer):
                 anchor="mm",
                 fill=ink,
                 stroke_width=3,
-                stroke_fill=scene.night,
+                stroke_fill=scene.background,
             )
         draw.text(
-            (width // 2, top + (38 if score >= 50 else 25)),
+            (width // 2, top + (38 if footer_score else 25)),
             scene.name,
-            font=self.font(19 if score >= 50 else 36, bold=True),
+            font=self.font(19 if footer_score else 36, bold=True),
             fill=scene.accent,
             anchor="mm",
         )
@@ -769,15 +811,20 @@ class RpImageRenderer(BaseRpImageRenderer):
             )
         if credit:
             self._draw_credit_notice(canvas, credit, credit_y, ink, shadow)
-        date = str(rp_data.get("date") or datetime.now().date()).replace("-", ".")
         draw.text(
             (width // 2, date_y),
-            date,
+            self._display_date(rp_data),
             font=self.font(16, bold=True),
             fill=scene.accent,
             anchor="mm",
         )
         return canvas
+
+    @staticmethod
+    def _display_date(rp_data: Mapping[str, Any]) -> str:
+        return str(rp_data.get("date") or datetime.now(CHINA_TZ).date()).replace(
+            "-", "."
+        )
 
     def _render_default(self, rp_data: Mapping[str, Any]) -> PILImage.Image:
         rp_value = int(rp_data["luck_value"])
@@ -922,7 +969,7 @@ class RpImageRenderer(BaseRpImageRenderer):
         draw = ImageDraw.Draw(canvas)
         meta_font = self.font(13, bold=True)
         brand = "TAIKO DAILY"
-        current_date = datetime.now().strftime("%Y.%m.%d")
+        current_date = self._display_date(rp_data)
         date_box = draw.textbbox((0, 0), current_date, font=meta_font)
         draw.text(
             (30, 25), brand, font=meta_font, fill=secondary,
@@ -1022,6 +1069,7 @@ class RpImageRenderer(BaseRpImageRenderer):
     ] = {
         DEFAULT_THEME: _render_default,
         COSMOS_THEME: _render_cosmos,
+        WINTER_THEME: _render_winter,
     }
 
     @property
@@ -1038,9 +1086,14 @@ class RpImageRenderer(BaseRpImageRenderer):
         return self.DEFAULT_THEME
 
     def render_rp_image(
-        self, rp_data: Mapping[str, Any], output_path: str | Path | None = None
+        self,
+        rp_data: Mapping[str, Any],
+        output_path: str | Path | None = None,
+        *,
+        theme: str | None = None,
     ) -> Path:
-        render = self.THEME_RENDERERS[self.global_theme]
+        """显式主题只供本次绘制使用，不修改共享配置或当天记录。"""
+        render = self.THEME_RENDERERS[theme if theme is not None else self.global_theme]
         canvas = render(self, rp_data)
         if canvas is None:
             canvas = self._render_default(rp_data)

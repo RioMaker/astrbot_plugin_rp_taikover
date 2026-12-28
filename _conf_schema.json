@@ -1,14 +1,15 @@
 {
     "GLOBAL_THEME": {
         "description": "全局主题",
-        "hint": "所有群聊和私聊共用此主题。切换后重新获取今日 RP 即可查看，分数、签文和积分保持不变。",
+        "hint": "群聊和私聊的 /rp 默认使用此主题。发送 /rp 默认、/rp 星 或 /rp 冬 可单次换图，分数、签文和积分规则不变。",
         "type": "string",
         "default": "default",
-        "options": ["default", "kekezi_cosmos"],
-        "labels": ["默认主题", "可可子宇宙"],
+        "options": ["default", "kekezi_cosmos", "kekezi_winter"],
+        "labels": ["默认主题", "可可子宇宙", "可可子冬季"],
         "subtitles": [
-            "经典布局，0 分显示雪花屏，100 分显示彩虹",
-            "随 RP 从黑洞过渡到中子星，0 分为宇宙寂灭，100 分为宇宙大爆炸"
+            "/rp 默认 · 经典布局，0 分显示雪花屏，100 分显示彩虹",
+            "/rp 星 · 随 RP 从黑洞过渡到中子星，0 分为宇宙寂灭，100 分为宇宙大爆炸",
+            "/rp 冬 · 0 分为永夜雷暴，50 分起雪球随评级升高变大，100 分在虹光冰城堆雪人"
         ]
     },
     "USE_KEKEZI_BACKGROUND": {

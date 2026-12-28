@@ -2,30 +2,26 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
 
-from PIL import Image, ImageChops, ImageEnhance
+from PIL import Image, ImageEnhance
+
+if __package__:
+    from .rp_kekezi import Scene
+else:
+    from rp_kekezi import Scene
 
 
-@dataclass(frozen=True)
-class CosmicScene:
-    max_rp: int
-    asset: str
-    name: str
-    # 原画尺寸为 1672 × 941，坐标指图标或文字的中心。低分数字略高于吸积盘。
-    orb: tuple[int, int, int]
-    accent: str
-    night: str
+class CosmicScene(Scene):
+    def artwork(self, resource_dir: Path, score: int, width: int) -> Image.Image | None:
+        art = self.load(resource_dir / "background" / "cosmos", width)
+        if art is None:
+            return None
+        return stellar_light(art, score).convert("RGBA")
 
-    def badge(self, width: int, height: int) -> tuple[int, int, int]:
-        x, y, size = self.orb
-        return (
-            round(x * width / 1672),
-            round(y * height / 941),
-            round(size * height / 941),
-        )
+    def shade_for_text(self, art: Image.Image) -> Image.Image:
+        return self._tint(art, opacity=158 if self.asset == "bang" else 183)
 
 
 SCENES = (
@@ -69,49 +65,4 @@ def stellar_light(art: Image.Image, score: int) -> Image.Image:
 
 
 def load_sky(resource_dir: Path, score: int, width: int) -> Image.Image | None:
-    scene = scene_for_score(score)
-    try:
-        with Image.open(
-            resource_dir / "background" / "cosmos" / f"{scene.asset}.jpg"
-        ) as source:
-            height = round(width * source.height / source.width)
-            art = source.convert("RGB").resize(
-                (width, height), Image.Resampling.LANCZOS
-            )
-    except OSError:
-        return None
-    return stellar_light(art, score).convert("RGBA")
-
-
-def shade_for_text(art: Image.Image, scene: CosmicScene) -> Image.Image:
-    """仅压暗两侧文字区，在底部渐隐，保留中央的脸、星体和双手。"""
-    width, height = art.size
-    # 先生成一维蒙版，避免在 Python 中逐像素处理整幅插画。
-    side = Image.new("L", (width, 1))
-    opacity = 158 if scene.asset == "bang" else 183
-    side.putdata(
-        [
-            round(
-                opacity
-                * max(0, min(1, (0.298 - min(x, width - 1 - x) / width) / 0.085))
-            )
-            for x in range(width)
-        ]
-    )
-    vertical = Image.new("L", (1, height))
-    vertical.putdata(
-        [
-            round(255 * min(1, y / (0.20 * height), (height - y) / (0.22 * height)))
-            for y in range(height)
-        ]
-    )
-    shade = ImageChops.multiply(side.resize(art.size), vertical.resize(art.size))
-    foot = Image.new("L", (1, height))
-    foot.putdata(
-        [
-            round(255 * max(0, (y / (height - 1) - 0.87) / 0.13) ** 1.5)
-            for y in range(height)
-        ]
-    )
-    shade = ImageChops.screen(shade, foot.resize(art.size))
-    return Image.composite(Image.new("RGBA", art.size, scene.night), art, shade)
+    return scene_for_score(score).artwork(resource_dir, score, width)

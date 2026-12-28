@@ -233,6 +233,82 @@ def test_global_theme_used_for_group_private_tool_and_preview(
     assert instance.database.get_today_record(admin.user_id) is None
 
 
+def test_theme_codes_render_concurrently_without_changing_global_or_daily_rp(
+    plugin, monkeypatch
+):
+    main = sys.modules[type(plugin).__module__]
+    monkeypatch.setattr(main.Comp, "At", lambda qq: qq, raising=False)
+    config = {"GLOBAL_THEME": "kekezi_cosmos"}
+    plugin.renderer = main.RpImageRenderer(
+        plugin.resource_dir, plugin.rank_catalog, config
+    )
+    del plugin.send_rendered_rp  # 同时走真实渲染、消息发送与临时文件清理流程
+
+    class Capture(FakeEvent):
+        def image_result(self, path):
+            self.path = Path(path)
+            return self.path.read_bytes()
+
+    async def draw(code, group):
+        event = Capture(group_id=group)
+        await plugin.rp(event, code)
+        assert event.stopped and len(event.messages) == 2
+        assert not event.path.exists()
+        return event.messages[-1]
+
+    async def run():
+        return await asyncio.gather(
+            draw("冬", "group-a"), draw("星", ""), draw("默认", "group-b"), draw("", "")
+        )
+
+    winter, cosmos, classic, plain = asyncio.run(run())
+    assert len({winter, cosmos, classic}) == 3
+    assert cosmos == plain
+    assert config == {"GLOBAL_THEME": "kekezi_cosmos"}
+    assert len(plugin.database.get_recent_records("user-1")) == 1
+    record = plugin.database.get_today_record("user-1")
+    for group in ("group-a", "group-b"):
+        assert (
+            plugin.database.get_group_leaderboard(f"test:{group}")[0]["luck_value"]
+            == record["luck_value"]
+        )
+    config["GLOBAL_THEME"] = "kekezi_winter"
+    assert asyncio.run(draw("", "")) == winter
+    config["GLOBAL_THEME"] = "default"
+    assert asyncio.run(draw("", "")) == classic
+    assert plugin.database.get_today_record("user-1") == record
+
+
+def test_theme_list_and_invalid_codes_never_draw(plugin):
+    plugin.renderer._config["GLOBAL_THEME"] = "kekezi_winter"
+    for args in [("主题",), ("雪",), ("冬", "星"), ("默认", "", "冬")]:
+        event = FakeEvent()
+        asyncio.run(plugin.rp(event, *args))
+        assert event.stopped and len(event.messages) == 1
+        if args == ("主题",):
+            listing = event.messages[0]
+            assert "/rp 冬　可可子冬季（当前全局主题）" in listing
+            assert "/rp 星　可可子宇宙" in listing and "/rp 默认　默认主题" in listing
+        else:
+            assert "主题" in event.messages[0]
+    plugin.send_rendered_rp.assert_not_awaited()
+    assert plugin.database.get_today_record("user-1") is None
+
+
+def test_admin_preview_theme_never_overwrites_daily_rp(plugin):
+    plugin.admins_id = {"admin"}
+    event = FakeEvent("admin")
+    asyncio.run(plugin.rp_test(event, 100, "冬"))
+    call = plugin.send_rendered_rp.await_args
+    assert call.kwargs["theme"] == "kekezi_winter"
+    assert call.args[1]["rp_id"] == "ji"
+    asyncio.run(plugin.rp_test(event, 100, "未知"))
+    assert "用法" in event.messages[-1]
+    asyncio.run(plugin.rp_test(FakeEvent(), 100, "冬"))
+    plugin.send_rendered_rp.assert_awaited_once()
+    assert plugin.database.storage_stats()["record_count"] == 0
+
+
 def test_concurrent_daily_requests_share_one_record(plugin):
     with ThreadPoolExecutor(max_workers=4) as executor:
         records = list(
@@ -635,6 +711,10 @@ def test_missing_help_image_falls_back_to_public_commands(plugin, tmp_path):
     assert len(event.messages) == 1
     text = event.messages[0]
     for command in (
+        "/rp 主题",
+        "/rp 冬",
+        "/rp 星",
+        "/rp 默认",
         "/rp 统计",
         "/rp 历史",
         "/rp 排行榜",
@@ -675,6 +755,19 @@ def test_spaced_help_commands_send_one_image_without_drawing(
     plugin._get_today_rp_record.assert_not_called()
     plugin.send_rendered_rp.assert_not_called()
     assert plugin.database.storage_stats()["record_count"] == 0
+
+
+def test_help_attaches_theme_shortcuts_to_the_same_image_message(plugin, help_image):
+    event = FakeEvent()
+    result = Mock()
+    event.image_result = Mock(return_value=result)
+    asyncio.run(plugin.rp(event, "帮助"))
+    assert event.messages == [result]
+    event.image_result.assert_called_once_with(str(help_image.absolute()))
+    result.message.assert_called_once()
+    for code in ("主题", "默认", "星", "冬"):
+        assert f"/rp {code}" in result.message.call_args.args[0]
+    plugin.send_rendered_rp.assert_not_awaited()
 
 
 def test_help_uses_original_png_if_jpeg_is_missing(plugin, help_image):

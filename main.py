@@ -42,6 +42,11 @@ PLUGIN_DATA_DIR_NAME = "astrbot_plugin_taiko_rp"
 DB_FILENAME = "luck_records_advanced.db"
 LEGACY_DB_PATH = BASE_DIR / DB_FILENAME
 HISTORY_FORWARD_MAX_NODES = 100
+RP_THEMES = {
+    "默认": (RpImageRenderer.DEFAULT_THEME, "默认主题"),
+    "星": (RpImageRenderer.COSMOS_THEME, "可可子宇宙"),
+    "冬": (RpImageRenderer.WINTER_THEME, "可可子冬季"),
+}
 
 INTRO_INFO = [
     "小咚祈祷中...",
@@ -74,7 +79,7 @@ def _migrate_legacy_theme(config: AstrBotConfig) -> None:
         logger.warning(f"taiko_rp：本次已切换主题，未能保存迁移后的配置（{exc}）")
 
 
-@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.9.0")
+@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.10.0")
 class taikoRP(Star):
     """每日 RP、历史统计与可扩展宜忌内容库。"""
 
@@ -561,6 +566,15 @@ class taikoRP(Star):
             logger.exception("taiko_rp 初始化失败")
             await event.send(event.plain_result(f"初始化失败：{exc}"))
 
+    def _theme_help(self) -> str:
+        current = self.renderer.global_theme
+        lines = [
+            f"/rp {code}　{name}" + ("（当前全局主题）" if key == current else "")
+            for code, (key, name) in RP_THEMES.items()
+        ]
+        lines.append("发送 /rp 使用全局主题。指定代号只换本次图片，分数和签文不变。")
+        return "\n".join(lines)
+
     @filter.command("rp帮助", alias={"rphelp"})
     async def help(self, event: AstrMessageEvent):
         """发送普通用户帮助图，同时供 /rp 帮助、/rp help 入口复用。"""
@@ -573,7 +587,10 @@ class taikoRP(Star):
                 image_path = poster.with_suffix(suffix)
                 if not image_path.is_file():
                     continue
-                await event.send(event.image_result(str(image_path.absolute())))
+                result = event.image_result(str(image_path.absolute()))
+                if hasattr(result, "message"):
+                    result.message("\n/rp 主题 查看可用主题\n" + self._theme_help())
+                await event.send(result)
                 return
             logger.warning("RP 帮助图不存在，回退到文字帮助。")
         except Exception:  # noqa: BLE001 - platform image failures must fall back to text
@@ -582,13 +599,14 @@ class taikoRP(Star):
         help_text = (
             "【RP 命令帮助】\n"
             "/rp　　　　　　　　查看/生成今天的运势\n"
+            "/rp 主题　　　　　 查看主题和代号\n"
+            f"{self._theme_help()}\n"
             "/rp 统计　　　　　 查看近 30 次波动与全部等级统计\n"
             "/rp 历史 [条数/月份] 查看 RP 月历，默认 30 条，最多 365 条\n"
             "/rp 历史 详情 [条数/月份/日期] 查看每日签文和宜忌\n"
             "/rp 排行榜 [人数]　 查看本群今日排行，默认 50，最多 200\n"
             "/rp 帮助 或 /rp help 查看本帮助\n"
             "无空格也可：/rp帮助、/rphelp\n"
-            "启用「可可子宇宙」全局主题后，6 种场景随 RP 分数变化。\n"
             "按北京时间换日；历史、统计、排行不会补抽。"
         )
         await event.send(event.plain_result(help_text))
@@ -787,7 +805,7 @@ class taikoRP(Star):
         argument: str = "",
         detail_range: str = "",
     ):
-        """统一处理 /rp 及其子命令，避免命令前缀重复触发。"""
+        """查看今日 RP。用 /rp 主题 查看列表，/rp 冬、/rp 星、/rp 默认 可指定本次主题。"""
         event.stop_event()
         normalized_action = action.strip().lower()
         if normalized_action == "积分":
@@ -816,25 +834,34 @@ class taikoRP(Star):
         if normalized_action in {"help", "帮助"}:
             await self.help(event)
             return
-        if normalized_action:
-            unknown = " ".join(value for value in (action, argument) if value).strip()
+        if normalized_action == "主题":
+            await event.send(event.plain_result(self._theme_help()))
+            return
+        selection = RP_THEMES.get(normalized_action)
+        if normalized_action and selection is None:
             await event.send(
                 event.plain_result(
-                    f"未知的 RP 子命令：{unknown}\n发送 /rp help 查看可用命令。"
+                    "未知的 RP 子命令。发送 /rp 主题 查看主题代号，或 /rp help 查看帮助。"
                 )
             )
             return
+        if argument.strip() or detail_range.strip():
+            await event.send(
+                event.plain_result(f"一次只能指定一个主题。\n{self._theme_help()}")
+            )
+            return
 
+        theme = selection[0] if selection else None
         user_id = str(event.get_sender_id())
         logger.info(f"taiko_rp user_id: {user_id}")
         record = await self._get_today_rp_record(event)
         record = self._decorate_record(record, event.get_sender_name())
-        await self.send_rendered_rp(event, record, user_id)
+        await self.send_rendered_rp(event, record, user_id, theme=theme)
 
     @filter.permission_type(PermissionType.ADMIN)
     @filter.command("rp_test")
-    async def rp_test(self, event: AstrMessageEvent, rp_score: int):
-        """管理员指定 RP 值进行预览，不修改当天真实记录。"""
+    async def rp_test(self, event: AstrMessageEvent, rp_score: int, theme: str = ""):
+        """管理员指定分数和可选的主题代号预览，例如 /rp_test 100 冬。"""
         user_id = str(event.get_sender_id())
         if user_id not in self.admins_id:
             await event.send(event.plain_result("无权限，请联系管理员。"))
@@ -842,9 +869,17 @@ class taikoRP(Star):
         if not 0 <= rp_score <= 100:
             await event.send(event.plain_result("RP 测试值必须位于 0~100。"))
             return
+        code = theme.strip()
+        selection = RP_THEMES.get(code)
+        if code and selection is None:
+            codes = "|".join(RP_THEMES)
+            await event.send(event.plain_result(f"用法：/rp_test 0~100 [{codes}]"))
+            return
         record = self.database.build_record(rp_value=rp_score)
         record = self._decorate_record(record, event.get_sender_name())
-        await self.send_rendered_rp(event, record, user_id)
+        await self.send_rendered_rp(
+            event, record, user_id, theme=selection[0] if selection else None
+        )
 
     async def _send_generated_image(
         self, event: AstrMessageEvent, image_path: Path | None, description: str
@@ -865,12 +900,19 @@ class taikoRP(Star):
                 logger.warning(f"清理临时图片失败：{cleanup_error}")
 
     async def send_rendered_rp(
-        self, event: AstrMessageEvent, rp_data: dict, user_id: str
+        self,
+        event: AstrMessageEvent,
+        rp_data: dict,
+        user_id: str,
+        *,
+        theme: str | None = None,
     ):
         """在线程池中合成并发送今日 RP 图片。"""
         image_path = None
         try:
-            image_path = await asyncio.to_thread(self.renderer.render_rp_image, rp_data)
+            image_path = await asyncio.to_thread(
+                self.renderer.render_rp_image, rp_data, theme=theme
+            )
             intro_chain = [Comp.Plain(random.choice(INTRO_INFO))]
             if event.get_group_id():
                 intro_chain.insert(0, Comp.At(qq=user_id))

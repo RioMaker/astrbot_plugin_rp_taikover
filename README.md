@@ -2,7 +2,7 @@
 
 为 AstrBot 提供每日 Taiko RP 运势、历史波动统计、群排行榜和可维护内容库。
 
-## 今日 RP 主题（v0.14.0）
+## 今日 RP 主题（v0.15.0）
 
 发送 `/rp 主题` 查看可用代号、当前全局主题和当前的自动选图安排。查列表不会抽取 RP。直接发送 `/rp` 按当前设置选图，带上代号只指定这一次的图片。首次使用任一主题都会生成今日 RP，之后换图沿用同一天的分数、签文和日期，不会重复领取积分。
 
@@ -10,7 +10,9 @@
 | --- | --- | --- | --- |
 | `/rp 默认` | 默认主题（初始选中） | `default` | 原始横版布局，0 分为雪花屏，100 分为彩虹 |
 | `/rp 星` | 可可子宇宙 | `kekezi_cosmos` | 六个宇宙场景，手中的星体在 50 分及以上显示评价图标，低分显示 RP 分数 |
-| `/rp 冬` | 可可子冬季 | `kekezi_winter` | 十个冬季场景，雪球随评级变大、举高，满分时雪人肚子上显示「极」 |
+| `/rp 冬雪` | 冬季雪球 | `kekezi_winter` | 雪球随评级变大、举高，满分时雪人肚子上显示「极」 |
+| `/rp 冬饼` | 姜饼工坊 | `kekezi_winter_gingerbread` | 从烤焦的姜饼屋到[云上钟楼](resource/background/winter/B100.jpg)，评级落在雪花姜饼的糖霜上 |
+| `/rp 冬鲸` | 极光鲸航 | `kekezi_winter_whale` | 从掌心幼鲸到[骑鲸飞越银河](resource/background/winter/W100.jpg)，评级落在鲸鱼的白色肚皮上 |
 | `/rp 夏` | 可可子夏季花火大会 | `kekezi_summer` | 十个夏祭场景，可可子穿粉色金鱼浴衣，50 分起鼓面显示评级，满分时绽放彩虹花火 |
 | `/rp 春车` | 樱花号列车 | `kekezi_spring_train` | [列车](resource/background/spring/T90.jpg)驶过樱花与月夜，评级在车头牌上 |
 | `/rp 春花` | 秘密花园 | `kekezi_spring_garden` | 从枯苗到[云端花海](resource/background/spring/G100.jpg)，评级在花心 |
@@ -19,7 +21,7 @@
 | `/rp 秋栗` | 栗鼠烘焙屋 | `kekezi_autumn_chestnut` | 和花栗鼠一起做甜点，评级落在[栗形饼干的糖霜](resource/background/autumn/B90.jpg)上 |
 | `/rp 秋月` | 月见原的笛声 | `kekezi_autumn_moon` | 月亮随笛声渐圆，评级映在月面上，满分登上[月宫太鼓舞台](resource/background/autumn/C100.jpg) |
 
-春、秋各有三套主题，每套十档，低于 50 分不显示评级。`/rp 春` 和 `/rp 秋` 在相应季节的三套主题中随机选一套，全年可用，不受管理页勾选范围影响。管理员可以用 `/rp_test 0 春车`、`/rp_test 80 春花`、`/rp_test 100 春兔` 预览，不写入记录。
+春、秋、冬各有三套主题，每套十档，低于 50 分不显示评级。`/rp 春`、`/rp 秋` 和 `/rp 冬` 在相应季节的三套主题中随机选一套，全年可用，不受管理页勾选范围影响。管理员可以用 `/rp_test 0 春车`、`/rp_test 80 春花`、`/rp_test 100 春兔` 预览，不写入记录。
 
 管理员可在 AstrBot 的 **插件管理 → taiko_今日人品 → 配置 → 全局主题** 中选择并保存。群聊、私聊、未指定主题的 `/rp_test` 和 AI 生成的今日 RP 图片共用同一套自动选图规则。节日模式默认开启，季节模式默认关闭。统计图、历史月历、排行榜和帮助图保持原样。
 
@@ -61,7 +63,9 @@ v0.8.0 引入的全局主题和旧开关迁移规则继续生效。之前开启�
 | 春 | 立春起至立夏前 | 樱花号列车、秘密花园、樱饼兔的成长日记 |
 | 夏 | 立夏起至立秋前 | 可可子夏季花火大会 |
 | 秋 | 立秋起至立冬前 | 枫川放灯夜、栗鼠烘焙屋、月见原的笛声 |
-| 冬 | 立冬起至次年立春前 | 可可子冬季 |
+| 冬 | 立冬起至次年立春前 | 冬季雪球、姜饼工坊、极光鲸航 |
+
+**从 v0.14.0 升级**　`/rp 冬` 改为随机选图，原来的雪球可用 `/rp 冬雪` 指定。已保存的 `kekezi_winter` 仍指向雪球。未保存过安排时，冬季默认勾选三套。已有安排保持原样，想让 `/rp` 在冬季自动抽到新图，可在 **RP 主题 → 四季主题 → 冬季** 勾选新主题，开启季节模式并保存。
 
 **从 v0.12.0 升级**　未保存过安排时，开启季节模式即可使用新的秋季初始主题。已保存的四季勾选、空列表和活动保持原样。若原先秋季沿用全局主题，可在 **RP 主题 → 四季主题 → 秋季** 中勾选喜欢的套图并保存。
 
@@ -109,22 +113,22 @@ v0.8.0 引入的全局主题和旧开关迁移规则继续生效。之前开启�
 
 管理员可以发送 `/rp_test 0 夏`、`/rp_test 50 夏` 和 `/rp_test 100 夏` 预览台风停祭、第一面太鼓和彩虹花火。预览不写入当天记录。
 
-### 可可子冬季
+### 冬季三套主题
 
-| RP | 场景 | 评价 |
-| --- | --- | --- |
-| 0 | [永夜雷暴](resource/background/winter/S00.jpg) | 无雪球、无评级 |
-| 1–24 | [风雪独行](resource/background/winter/S01.jpg) | 无雪球、无评级 |
-| 25–49 | [掌心初雪](resource/background/winter/S25.jpg) | 无雪球、无评级 |
-| 50–59 | [初雪成团](resource/background/winter/S50.jpg) | 白粋 |
-| 60–69 | [晨光暖雪](resource/background/winter/S60.jpg) | 铜粋 |
-| 70–79 | [银霜满林](resource/background/winter/S70.jpg) | 银粋 |
-| 80–89 | [雪映金霞](resource/background/winter/S80.jpg) | 金雅 |
-| 90–94 | [绯霞飞雪](resource/background/winter/S90.jpg) | 粉雅 |
-| 95–99 | [极光托雪](resource/background/winter/S95.jpg) | 紫雅 |
-| 100 | [虹光冰城](resource/background/winter/S100.jpg) | 极 |
+管理员可用 `/rp_test 0 冬雪`、`/rp_test 50 冬饼`、`/rp_test 100 冬鲸` 分别预览，也可用 `/rp_test 93 冬` 随机查看一套。预览不写入当天记录。
 
-管理员可以发送 `/rp_test 0 冬`、`/rp_test 50 冬` 和 `/rp_test 100 冬` 预览雷暴、第一档雪球和冰城雪人。预览不写入当天记录。
+| RP | 评级 | 冬季雪球 | 姜饼工坊 | 极光鲸航 |
+| --- | --- | --- | --- | --- |
+| 0 | 未评级 | [永夜雷暴](resource/background/winter/S00.jpg) | [焦黑的姜饼屋](resource/background/winter/B00.jpg) | [熄灯的海岬](resource/background/winter/W00.jpg) |
+| 1–24 | 未评级 | [风雪独行](resource/background/winter/S01.jpg) | [面粉大作战](resource/background/winter/B01.jpg) | [雾中等候](resource/background/winter/W01.jpg) |
+| 25–49 | 未评级 | [掌心初雪](resource/background/winter/S25.jpg) | [揉进一场雪](resource/background/winter/B25.jpg) | [冰下的星光](resource/background/winter/W25.jpg) |
+| 50–59 | 白粋 | [初雪成团](resource/background/winter/S50.jpg) | [第一片糖霜](resource/background/winter/B50.jpg) | [掌心初啼](resource/background/winter/W50.jpg) |
+| 60–69 | 铜粋 | [晨光暖雪](resource/background/winter/S60.jpg) | [肉桂出炉](resource/background/winter/B60.jpg) | [迎着晨曦](resource/background/winter/W60.jpg) |
+| 70–79 | 银粋 | [银霜满林](resource/background/winter/S70.jpg) | [冰糖银花](resource/background/winter/B70.jpg) | [银月伴游](resource/background/winter/W70.jpg) |
+| 80–89 | 金雅 | [雪映金霞](resource/background/winter/S80.jpg) | [蜂蜜流金](resource/background/winter/B80.jpg) | [追逐日光](resource/background/winter/W80.jpg) |
+| 90–94 | 粉雅 | [绯霞飞雪](resource/background/winter/S90.jpg) | [莓果旋舞](resource/background/winter/B90.jpg) | [玫色跃浪](resource/background/winter/W90.jpg) |
+| 95–99 | 紫雅 | [极光托雪](resource/background/winter/S95.jpg) | [午夜糖果橱窗](resource/background/winter/B95.jpg) | [穿过紫夜](resource/background/winter/W95.jpg) |
+| 100 | 极 | [虹光冰城](resource/background/winter/S100.jpg) | [云上姜饼钟楼](resource/background/winter/B100.jpg) | [鲸背上的银河](resource/background/winter/W100.jpg) |
 
 ### 可可子宇宙
 
@@ -167,7 +171,7 @@ v0.7.3 加入了本人余额查询，与门禁插件共用账本。积分功能�
 ## 命令
 
 - `/rp` 生成或查看当天 RP，同一用户同一天始终返回同一条数据库记录。
-- `/rp 主题` 查看主题列表。用 `/rp 秋枫`、`/rp 秋栗`、`/rp 秋月` 等指定本次主题，`/rp 春` 和 `/rp 秋` 可从对应季节的三套主题中随机选一套。
+- `/rp 主题` 查看主题列表。用 `/rp 秋枫`、`/rp 秋栗`、`/rp 秋月` 等指定本次主题，`/rp 春`、`/rp 秋` 和 `/rp 冬` 可从对应季节的三套主题中随机选一套。
 - `/rp 节日 [年份]` 查看春节限定排期和可用代号。
 - `/rp 统计`：绘制最近 30 条 RP 折线图，并统计该用户全部历史记录中各等级的数量；
 - `/rp 历史 [条数/月份]`：查看 RP 月历，默认最近 30 条，最多 365 条。可用 `/rp 历史 7` 查看最近 7 条，或用 `/rp 历史 2026-08` 查看整个 8 月；

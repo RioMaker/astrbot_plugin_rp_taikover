@@ -142,3 +142,71 @@ def test_theme_switch_uses_the_same_daily_record_date(renderer, tmp_path, monkey
         renderer.render_rp_image(record, tmp_path / f"{theme}.png", theme=theme)
         assert "2022.03.04" in written
         written.clear()
+
+
+@pytest.mark.parametrize(
+    "theme, scenes, prefix, expected_badges",
+    [
+        (
+            "kekezi_winter_gingerbread",
+            rp_winter.GINGERBREAD,
+            "B",
+            [
+                (491, 403, 68),
+                (349, 294, 102),
+                (638, 302, 123),
+                (323, 209, 149),
+                (580, 285, 159),
+                (335, 234, 164),
+                (367, 286, 190),
+            ],
+        ),
+        (
+            "kekezi_winter_whale",
+            rp_winter.WHALE,
+            "W",
+            [
+                (489, 352, 52),
+                (656, 307, 97),
+                (504, 390, 142),
+                (654, 295, 154),
+                (311, 317, 161),
+                (644, 255, 168),
+                (525, 375, 211),
+            ],
+        ),
+    ],
+)
+def test_winter_story_cards(theme, scenes, prefix, expected_badges, monkeypatch):
+    renderer = RpImageRenderer(RESOURCE, RankCatalog.from_file(RESOURCE / "ranks.json"))
+    render = renderer.THEME_RENDERERS[theme]
+    starts = [0, 1, 25, 50, 60, 70, 80, 90, 95, 100]
+    written = []
+    original = ImageDraw.ImageDraw.text
+
+    def capture(draw, xy, value, *args, **kwargs):
+        written.append(value)
+        return original(draw, xy, value, *args, **kwargs)
+
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text", capture)
+    for scene, start, end, badge in zip(
+        scenes,
+        starts,
+        [*starts[1:], 101],
+        [None, None, None, *expected_badges],
+        strict=True,
+    ):
+        assert scene.asset == f"{prefix}{start:02d}"
+        assert all(
+            rp_winter.scene_for_score(n, scenes) is scene for n in range(start, end)
+        )
+        assert scene.badge(960, 540) == badge
+        record = sample(start)
+        advice = "因为最后一个音符掉可怒刷十局"
+        record["content_fields"]["advice_dont"] = advice
+        written.clear()
+        card = render(renderer, record)
+        assert card.size == (960, 665)
+        assert scene.name in written and f"RP {start}" in written
+        assert "因为最后一个音符" in written and "掉可怒刷十局" in written
+        assert record["content_fields"]["advice_dont"] == advice

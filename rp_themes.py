@@ -18,7 +18,10 @@ else:
 
 DEFAULT = "default"
 COSMOS = "kekezi_cosmos"
-WINTER = "kekezi_winter"
+WINTER_SNOW = "kekezi_winter"  # 保留已有全局配置和已保存的雪球安排。
+WINTER_GINGERBREAD = "kekezi_winter_gingerbread"
+WINTER_WHALE = "kekezi_winter_whale"
+WINTER = (WINTER_SNOW, WINTER_GINGERBREAD, WINTER_WHALE)
 SUMMER = "kekezi_summer"
 SPRING_TRAIN = "kekezi_spring_train"
 SPRING_GARDEN = "kekezi_spring_garden"
@@ -28,12 +31,14 @@ AUTUMN_MAPLE = "kekezi_autumn_maple"
 AUTUMN_CHESTNUT = "kekezi_autumn_chestnut"
 AUTUMN_MOON = "kekezi_autumn_moon"
 AUTUMN = (AUTUMN_MAPLE, AUTUMN_CHESTNUT, AUTUMN_MOON)
-SEASON_SHORTCUTS = {"春": SPRING, "秋": AUTUMN}
+SEASON_SHORTCUTS = {"春": SPRING, "秋": AUTUMN, "冬": WINTER}
 
 RP_THEMES = {
     "默认": (DEFAULT, "默认主题"),
     "星": (COSMOS, "可可子宇宙"),
-    "冬": (WINTER, "可可子冬季"),
+    "冬雪": (WINTER_SNOW, "冬季雪球"),
+    "冬饼": (WINTER_GINGERBREAD, "姜饼工坊"),
+    "冬鲸": (WINTER_WHALE, "极光鲸航"),
     "夏": (SUMMER, "可可子夏季花火大会"),
     "春车": (SPRING_TRAIN, "樱花号列车"),
     "春花": (SPRING_GARDEN, "秘密花园"),
@@ -58,7 +63,7 @@ def default_plan() -> dict:
             "spring": list(SPRING),
             "summer": [SUMMER],
             "autumn": list(AUTUMN),
-            "winter": [WINTER],
+            "winter": list(WINTER),
         },
         "events": [],
         "festivals": list(rp_festivals.BY_KEY),

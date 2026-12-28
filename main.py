@@ -80,7 +80,7 @@ def _migrate_legacy_theme(config: AstrBotConfig) -> None:
         logger.warning(f"taiko_rp：本次已切换主题，未能保存迁移后的配置（{exc}）")
 
 
-@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.14.0")
+@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.15.0")
 class taikoRP(Star):
     """每日 RP、历史统计与可扩展宜忌内容库。"""
 

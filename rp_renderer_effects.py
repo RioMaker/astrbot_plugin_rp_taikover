@@ -48,7 +48,9 @@ class RpImageRenderer(BaseRpImageRenderer):
 
     DEFAULT_THEME = rp_themes.DEFAULT
     COSMOS_THEME = rp_themes.COSMOS
-    WINTER_THEME = rp_themes.WINTER
+    WINTER_THEME = rp_themes.WINTER_SNOW
+    WINTER_GINGERBREAD_THEME = rp_themes.WINTER_GINGERBREAD
+    WINTER_WHALE_THEME = rp_themes.WINTER_WHALE
     SUMMER_THEME = rp_themes.SUMMER
     SPRING_TRAIN_THEME = rp_themes.SPRING_TRAIN
     SPRING_GARDEN_THEME = rp_themes.SPRING_GARDEN
@@ -665,6 +667,20 @@ class RpImageRenderer(BaseRpImageRenderer):
             rp_data, rp_winter.scene_for_score(int(rp_data["luck_value"]))
         )
 
+    def _render_gingerbread(self, rp_data: Mapping[str, Any]) -> PILImage.Image | None:
+        return self._render_kekezi(
+            rp_data,
+            rp_winter.scene_for_score(
+                int(rp_data["luck_value"]), rp_winter.GINGERBREAD
+            ),
+        )
+
+    def _render_whale(self, rp_data: Mapping[str, Any]) -> PILImage.Image | None:
+        return self._render_kekezi(
+            rp_data,
+            rp_winter.scene_for_score(int(rp_data["luck_value"]), rp_winter.WHALE),
+        )
+
     def _render_summer(self, rp_data: Mapping[str, Any]) -> PILImage.Image | None:
         return self._render_kekezi(
             rp_data, rp_summer.scene_for_score(int(rp_data["luck_value"]))
@@ -746,6 +762,8 @@ class RpImageRenderer(BaseRpImageRenderer):
                     span_ratio, x_ratio, y = scene.column_layout(side, row, top)
                     span, x = round(width * span_ratio), round(width * x_ratio)
                 text = fields[field]
+                if seasonal and field in {"advice_do", "advice_dont"}:
+                    text = scene.advice_breaks.get(text, text)
                 if field in {"taiko_bpm", "taiko_stars"}:
                     text = text.replace("：", "\n", 1)
                 # 只差几个字时适当缩小字号，避免最后一个字单独占一行。
@@ -1128,6 +1146,8 @@ class RpImageRenderer(BaseRpImageRenderer):
         DEFAULT_THEME: _render_default,
         COSMOS_THEME: _render_cosmos,
         WINTER_THEME: _render_winter,
+        WINTER_GINGERBREAD_THEME: _render_gingerbread,
+        WINTER_WHALE_THEME: _render_whale,
         SUMMER_THEME: _render_summer,
         SPRING_TRAIN_THEME: _render_train,
         SPRING_GARDEN_THEME: _render_garden,

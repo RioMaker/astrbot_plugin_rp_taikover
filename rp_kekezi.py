@@ -101,6 +101,8 @@ class SeasonalScene(Scene):
     """季节插画共用 16:9 画幅，分数显示在插画下方。"""
 
     folder: ClassVar[str]
+    # 部分窄列需要为宜忌指定分句位置，只在排版时使用。
+    advice_breaks: ClassVar[dict[str, str]] = {}
     daylight: bool = True
 
     def artwork(self, resource_dir: Path, score: int, width: int) -> Image.Image | None:

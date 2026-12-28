@@ -58,6 +58,8 @@ header {background: var(--surface); border-bottom: 1px solid var(--line); positi
 .art[data-key=default] {background-image: url("./art/default.jpg")}
 .art[data-key=kekezi_cosmos] {background-image: url("./art/kekezi_cosmos.jpg")}
 .art[data-key=kekezi_winter] {background-image: url("./art/kekezi_winter.jpg")}
+.art[data-key=kekezi_winter_gingerbread] {background-image: url("./art/kekezi_winter_gingerbread.jpg")}
+.art[data-key=kekezi_winter_whale] {background-image: url("./art/kekezi_winter_whale.jpg")}
 .art[data-key=kekezi_summer] {background-image: url("./art/kekezi_summer.jpg")}
 .art[data-key=kekezi_spring_train] {background-image: url("./art/kekezi_spring_train.jpg")}
 .art[data-key=kekezi_spring_garden] {background-image: url("./art/kekezi_spring_garden.jpg")}

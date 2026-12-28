@@ -88,7 +88,7 @@ def test_spring_term_and_overlapping_event_priority():
     start = themes.season_starts(2027)["spring"]
     plan = themes.default_plan()
     before = start - timedelta(seconds=1)
-    for when, pool in [(before, [themes.WINTER]), (start, list(themes.SPRING))]:
+    for when, pool in [(before, list(themes.WINTER)), (start, list(themes.SPRING))]:
         assert themes.resolve(plan, True, themes.DEFAULT, when)["themes"] == [
             festivals.BY_CODE["年货"].key
         ]

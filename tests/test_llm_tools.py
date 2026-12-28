@@ -267,10 +267,11 @@ def test_theme_codes_render_concurrently_without_changing_global_or_daily_rp(
 
     images = dict(zip(codes, asyncio.run(run())))
     assert images.pop("") == images["星"]
-    assert len(set(images.values())) == len(images) == 10
+    assert len(set(images.values())) == len(images) == 12
     for season, options in (
         ("春", ("春车", "春花", "春兔")),
         ("秋", ("秋枫", "秋栗", "秋月")),
+        ("冬", ("冬雪", "冬饼", "冬鲸")),
     ):
         assert asyncio.run(draw(season, "")) in {images[code] for code in options}
     assert config == {"GLOBAL_THEME": "kekezi_cosmos", "FESTIVAL_MODE": False}
@@ -282,7 +283,7 @@ def test_theme_codes_render_concurrently_without_changing_global_or_daily_rp(
             == record["luck_value"]
         )
     config["GLOBAL_THEME"] = "kekezi_winter"
-    assert asyncio.run(draw("", "")) == images["冬"]
+    assert asyncio.run(draw("", "")) == images["冬雪"]
     config["GLOBAL_THEME"] = "kekezi_summer"
     assert asyncio.run(draw("", "")) == images["夏"]
     config["GLOBAL_THEME"] = "default"
@@ -304,7 +305,10 @@ def test_theme_list_and_invalid_codes_never_draw(plugin):
         assert event.stopped and len(event.messages) == 1
         if args == ("主题",):
             listing = event.messages[0]
-            assert "/rp 冬　可可子冬季（当前全局主题）" in listing
+            assert "/rp 冬雪　冬季雪球（当前全局主题）" in listing
+            assert "/rp 冬饼　姜饼工坊" in listing
+            assert "/rp 冬鲸　极光鲸航" in listing
+            assert "/rp 冬　随机查看三套冬季主题之一" in listing
             assert "/rp 夏　可可子夏季花火大会" in listing
             assert all(
                 f"/rp {code}　" in listing
@@ -364,7 +368,9 @@ def test_sheep_theme_only_on_enabled_holiday_and_admin_preview(plugin, monkeypat
 @pytest.mark.parametrize(
     "code,theme",
     [
-        ("冬", "kekezi_winter"),
+        ("冬雪", "kekezi_winter"),
+        ("冬饼", "kekezi_winter_gingerbread"),
+        ("冬鲸", "kekezi_winter_whale"),
         ("夏", "kekezi_summer"),
         ("春车", "kekezi_spring_train"),
         ("春花", "kekezi_spring_garden"),

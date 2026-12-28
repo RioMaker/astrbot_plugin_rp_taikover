@@ -53,7 +53,7 @@ def test_default_pools_and_global_fallback():
         (3, list(themes.SPRING)),
         (6, [themes.SUMMER]),
         (9, list(themes.AUTUMN)),
-        (12, [themes.WINTER]),
+        (12, list(themes.WINTER)),
     ]:
         now = at(f"2026-{month:02d}-15")
         assert themes.resolve(plan, True, themes.COSMOS, now)["themes"] == pool
@@ -65,7 +65,7 @@ def test_default_pools_and_global_fallback():
         themes.resolve(plan, True, themes.DEFAULT, at("2026-01-15"))["source"]
         == "global"
     )
-    assert themes.read_plan({})["seasons"]["winter"] == [themes.WINTER]
+    assert themes.read_plan({})["seasons"]["winter"] == list(themes.WINTER)
 
 
 def test_event_priority_inclusive_minutes_and_one_time_expiry():
@@ -82,12 +82,12 @@ def test_event_priority_inclusive_minutes_and_one_time_expiry():
     def pick(stamp, enabled=True):
         return themes.resolve(plan, enabled, themes.SPRING_GARDEN, at(stamp))["themes"]
 
-    assert pick("2027-12-24T09:29:59") == [themes.WINTER]
+    assert pick("2027-12-24T09:29:59") == list(themes.WINTER)
     assert pick("2027-12-24T09:30") == contest["themes"]
     assert pick("2027-12-25T19:30:59") == contest["themes"]
     assert pick("2027-12-25T19:31") == [themes.COSMOS]
     assert pick("2027-12-25T12:00", False) == [themes.SPRING_GARDEN]
-    assert pick("2028-12-24T12:00") == [themes.WINTER]
+    assert pick("2028-12-24T12:00") == list(themes.WINTER)
     assert pick("2028-12-25T12:00") == [themes.COSMOS]
     plan["events"][0]["enabled"] = False
     assert pick("2027-12-25T12:00") == [themes.COSMOS]
@@ -231,7 +231,7 @@ def test_autumn_schedule_defaults_and_explicit_old_selections():
     assert pick(start - timedelta(seconds=1)) == [themes.SUMMER]
     assert pick(start) == list(themes.AUTUMN)
     assert pick(end - timedelta(seconds=1)) == list(themes.AUTUMN)
-    assert pick(end) == [themes.WINTER]
+    assert pick(end) == list(themes.WINTER)
     # 旧版已经保存的空列表和手工选择，不能因为更新而被覆盖。
     for saved in ([], [themes.SUMMER, themes.SPRING_RABBIT]):
         plan["seasons"]["autumn"] = saved
@@ -243,12 +243,41 @@ def test_autumn_schedule_defaults_and_explicit_old_selections():
         assert pick(at("2027-10-02T12:30")) == [themes.AUTUMN_MOON]
 
 
-def test_random_autumn_shortcut_is_independent_of_scheduled_pool(monkeypatch):
-    choose = Mock(side_effect=list(themes.AUTUMN))
-    monkeypatch.setattr(themes.random, "choice", choose)
-    assert [themes.manual_theme("秋") for _ in range(3)] == list(themes.AUTUMN)
-    assert all(call.args == (themes.AUTUMN,) for call in choose.call_args_list)
-    assert [themes.manual_theme(key) for key in ("秋枫", "秋栗", "秋月")] == list(
-        themes.AUTUMN
+def test_winter_schedule_preserves_old_selections_and_activities():
+    start = themes.season_starts(2026)["winter"]
+    end = themes.season_starts(2027)["spring"]
+    plan = themes.read_plan({})
+    assert themes.resolve(plan, True, themes.DEFAULT, start)["themes"] == list(
+        themes.WINTER
     )
+    assert themes.resolve(
+        plan, True, themes.DEFAULT, end - timedelta(seconds=1), festival_enabled=False
+    )["themes"] == list(themes.WINTER)
+    for saved in ([], ["kekezi_winter"], [themes.WINTER_WHALE, themes.SUMMER]):
+        plan["seasons"]["winter"] = saved
+        plan["events"] = [event(themes=[themes.WINTER_GINGERBREAD])]
+        plan = themes.read_plan({"THEME_SCHEDULE": json.dumps(plan)})
+        assert themes.resolve(plan, True, themes.COSMOS, start)["themes"] == (
+            saved or [themes.COSMOS]
+        )
+        assert themes.resolve(plan, True, themes.COSMOS, at("2026-12-25T12:00"))[
+            "themes"
+        ] == [themes.WINTER_GINGERBREAD]
+
+
+@pytest.mark.parametrize(
+    "season, codes, pool",
+    [
+        ("秋", ("秋枫", "秋栗", "秋月"), themes.AUTUMN),
+        ("冬", ("冬雪", "冬饼", "冬鲸"), themes.WINTER),
+    ],
+)
+def test_random_shortcut_is_independent_of_scheduled_pool(
+    monkeypatch, season, codes, pool
+):
+    choose = Mock(side_effect=pool)
+    monkeypatch.setattr(themes.random, "choice", choose)
+    assert [themes.manual_theme(season) for _ in pool] == list(pool)
+    assert all(call.args == (pool,) for call in choose.call_args_list)
+    assert [themes.manual_theme(key) for key in codes] == list(pool)
     assert choose.call_count == 3

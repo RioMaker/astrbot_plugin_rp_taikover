@@ -29,10 +29,12 @@ python local_test/preview.py --score 0 25 88 100 --user-name 小咚 --leaderboar
 python local_test/preview.py --theme kekezi_cosmos --score 0 15 35 65 88 100 --output-dir local_test/output/cosmos
 ```
 
-预览 `/rp 冬` 的十个场景可运行
+聊天中 `/rp 冬` 会从三套主题中随机选择。下面的命令分别预览冬季雪球（冬雪）、姜饼工坊（冬饼）和极光鲸航（冬鲸）的十个场景。
 
 ```powershell
 python local_test/preview.py --theme kekezi_winter --score 0 15 49 50 60 70 80 90 95 100 --user-name 小咚 --output-dir local_test/output/winter
+python local_test/preview.py --theme kekezi_winter_gingerbread --score 0 16 42 50 66 77 88 93 99 100 --user-name 小咚 --output-dir local_test/output/winter_gingerbread
+python local_test/preview.py --theme kekezi_winter_whale --score 0 16 42 50 66 77 88 93 99 100 --user-name 小咚 --output-dir local_test/output/winter_whale
 ```
 
 预览 `/rp 夏` 的十个花火大会场景可运行

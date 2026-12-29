@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import importlib
 import inspect
 import json
@@ -8,12 +9,13 @@ import types
 from collections import namedtuple
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock
 
 import docstring_parser
 import pytest
-from PIL import Image
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -89,6 +91,7 @@ def plugin(tmp_path, monkeypatch):
     astrbot.api = api
     api.message_components = components
     components.Plain = str
+    components.Image = types.SimpleNamespace(fromBytes=lambda data: ("image", data))
     components.Node = namedtuple("Node", "uin name content")
     components.Nodes = namedtuple("Nodes", "nodes")
     api.logger = types.SimpleNamespace(
@@ -318,25 +321,56 @@ def test_theme_codes_render_concurrently_without_changing_global_or_daily_rp(
     assert plugin.database.get_today_record("user-1") == record
 
 
-def test_theme_list_includes_every_open_regular_theme_without_drawing(plugin):
+def gallery_bytes(message):
+    assert len(message) == 1
+    kind, data = message[0]
+    assert kind == "image"
+    with Image.open(BytesIO(data)) as image:
+        assert image.format == "JPEG"
+        image.verify()
+    return data
+
+
+@pytest.fixture
+def gallery_labels(monkeypatch):
+    """检查真正写进图片的文字，消除为麦圆体字距补的空格。"""
+    labels = []
+    original = ImageDraw.ImageDraw.text
+
+    def record(draw, xy, text, *args, **kwargs):
+        labels.append(" ".join(text.split()))
+        return original(draw, xy, text, *args, **kwargs)
+
+    monkeypatch.setattr(ImageDraw.ImageDraw, "text", record)
+    return labels
+
+
+def test_theme_gallery_includes_every_open_regular_theme_without_drawing(
+    plugin, gallery_labels, monkeypatch
+):
     themes = sys.modules[type(plugin).__module__].rp_themes
+    open_image = Mock(wraps=Image.open)
+    monkeypatch.setattr(Image, "open", open_image)
     plugin.config.update(
         GLOBAL_THEME=themes.COSMOS, SEASON_MODE=False, FESTIVAL_MODE=False
     )
     event = FakeEvent()
     asyncio.run(plugin.rp(event, "主题"))
     assert len(event.messages) == 1
-    listing = event.messages[0]
+    assert [c.args[0] for c in open_image.call_args_list] == [
+        ROOT / "pages" / "themes" / "art" / f"{key}.jpg" for key in themes.THEME_NAMES
+    ]
+    gallery_bytes(event.messages[0])
     for code, (_, name) in themes.RP_THEMES.items():
-        assert listing.count(f"{code}　{name}") == 1
-    assert listing.count("（默认）") == 1 and "可可子宇宙（默认）" in listing
-    assert listing.count("/rp") == 1 and "示例：/rp 星" in listing
-    assert "三阳开泰" not in listing and "默认随机选一套" not in listing
+        assert gallery_labels.count(code) == gallery_labels.count(name) == 1
+    assert gallery_labels.count("默认出图") == 1
+    assert [v for v in gallery_labels if "/rp" in v] == ["/rp 星"]
+    assert "三阳开泰" not in gallery_labels and "预览暂缺" not in gallery_labels
     plugin.send_rendered_rp.assert_not_awaited()
     assert plugin.database.storage_stats()["record_count"] == 0
 
 
-def test_theme_list_and_invalid_codes_never_draw(plugin):
+def test_theme_list_and_invalid_codes_never_draw(plugin, gallery_labels):
     themes = sys.modules[type(plugin).__module__].rp_themes
     plan = themes.default_plan()
     plan["public_themes"] = [themes.WINTER_SNOW]
@@ -361,11 +395,12 @@ def test_theme_list_and_invalid_codes_never_draw(plugin):
         asyncio.run(plugin.rp(event, *args))
         assert event.stopped and len(event.messages) == 1
         if args == ("主题",):
-            listing = event.messages[0]
-            assert "冬雪　冬季雪球" in listing
-            assert listing.count("/rp") == 1 and "示例：/rp 冬雪" in listing
-            assert "姜饼工坊" not in listing and "默认主题" not in listing
-            assert "极光鲸航" not in listing and "夏季花火" not in listing
+            gallery_bytes(event.messages[0])
+            assert "冬雪" in gallery_labels and "冬季雪球" in gallery_labels
+            assert [v for v in gallery_labels if "/rp" in v] == ["/rp 冬雪"]
+            assert set(themes.THEME_NAMES.values()) & set(gallery_labels) == {
+                "冬季雪球"
+            }
         else:
             assert "主题" in event.messages[0]
             assert (
@@ -373,6 +408,66 @@ def test_theme_list_and_invalid_codes_never_draw(plugin):
             )
     plugin.send_rendered_rp.assert_not_awaited()
     assert plugin.database.get_today_record("user-1") is None
+
+
+def test_empty_theme_list_never_suggests_a_closed_code(plugin, monkeypatch):
+    main = sys.modules[type(plugin).__module__]
+    plan = main.rp_themes.default_plan()
+    plan["public_themes"] = []
+    plugin.config["THEME_SCHEDULE"] = json.dumps(plan)
+    render = Mock()
+    monkeypatch.setattr(main, "render_gallery", render)
+    event = FakeEvent()
+    asyncio.run(plugin.rp(event, "主题"))
+    render.assert_not_called()
+    assert event.messages == [main.rp_themes.theme_list([])]
+    assert plugin.database.storage_stats()["record_count"] == 0
+
+
+def test_gallery_example_tracks_default_and_skips_hidden_themes(plugin, gallery_labels):
+    themes = sys.modules[type(plugin).__module__].rp_themes
+    plan = themes.default_plan()
+    plan["public_themes"] = list(themes.SPRING)
+    plugin.config.update(THEME_SCHEDULE=json.dumps(plan), FESTIVAL_MODE=False)
+
+    def gallery(default):
+        plugin.config["GLOBAL_THEME"] = default
+        event = FakeEvent()
+        gallery_labels.clear()
+        asyncio.run(plugin.rp(event, "主题"))
+        return gallery_bytes(event.messages[0])
+
+    hidden = gallery(themes.COSMOS)
+    assert "可可子宇宙" not in gallery_labels and "默认出图" not in gallery_labels
+    assert [v for v in gallery_labels if "/rp" in v] == ["/rp 春车"]
+    visible = gallery(themes.SPRING_RABBIT)
+    assert hidden != visible and gallery_labels.count("默认出图") == 1
+    assert [v for v in gallery_labels if "/rp" in v] == ["/rp 春兔"]
+    assert gallery(themes.COSMOS) == hidden
+
+
+@pytest.mark.parametrize("stage", ["render", "send"])
+def test_gallery_failure_falls_back_to_only_open_themes(plugin, monkeypatch, stage):
+    main = sys.modules[type(plugin).__module__]
+    plan = main.rp_themes.default_plan()
+    plan["public_themes"] = [main.rp_themes.SUMMER]
+    plugin.config.update(THEME_SCHEDULE=json.dumps(plan), FESTIVAL_MODE=False)
+    event = FakeEvent()
+    if stage == "render":
+        monkeypatch.setattr(main, "render_gallery", Mock(side_effect=OSError()))
+    else:
+
+        async def send(message):
+            if not isinstance(message, str):
+                raise OSError("平台拒绝图片")
+            event.messages.append(message)
+
+        monkeypatch.setattr(event, "send", send)
+    asyncio.run(plugin.rp(event, "主题"))
+    assert len(event.messages) == 1
+    assert "夏季花火大会" in event.messages[0] and "默认主题" not in event.messages[0]
+    assert event.messages[0].count("/rp") == 1 and "/rp 夏" in event.messages[0]
+    assert plugin.database.storage_stats()["record_count"] == 0
 
 
 def test_only_public_event_choices_work_during_target_minutes(plugin, monkeypatch):
@@ -405,11 +500,12 @@ def test_only_public_event_choices_work_during_target_minutes(plugin, monkeypatc
         )
         sender = FakeEvent()
         asyncio.run(plugin.rp(sender, "主题"))
-        assert f"示例：/rp {code}" in sender.messages[0]
-        assert sender.messages[0].count("/rp") == 1
-        assert "可可子夏季花火大会" not in sender.messages[0]
-        assert "冬鲸　极光鲸航" in sender.messages[0]
-        assert ("星　可可子宇宙" in sender.messages[0]) == (expected == themes.COSMOS)
+        pool = [themes.WINTER_WHALE]
+        if expected == themes.COSMOS:
+            pool.append(themes.COSMOS)
+        assert gallery_bytes(sender.messages[0]) == main.render_gallery(
+            plugin.renderer, {"public_themes": pool, "themes": [expected]}
+        )
         assert (
             themes.draw_theme(plugin.config, plugin.renderer.global_theme) == expected
         )
@@ -457,7 +553,9 @@ def test_festival_calendar_and_closed_themes_never_claim_rp(plugin, monkeypatch)
     assert plugin.database.storage_stats()["record_count"] == 0
 
 
-def test_sheep_theme_only_on_enabled_holiday_and_admin_preview(plugin, monkeypatch):
+def test_sheep_theme_only_on_enabled_holiday_and_admin_preview(
+    plugin, monkeypatch, gallery_labels
+):
     main = sys.modules[type(plugin).__module__]
     clock = Mock(wraps=datetime)
     clock.now.return_value = datetime(2027, 2, 9, 12, tzinfo=main.rp_themes.CHINA_TZ)
@@ -472,8 +570,10 @@ def test_sheep_theme_only_on_enabled_holiday_and_admin_preview(plugin, monkeypat
     assert plugin.database.storage_stats()["record_count"] == 0
     plugin.config["FESTIVAL_MODE"] = True
     asyncio.run(plugin.rp(event, "主题"))
-    assert "开泰　三阳开泰" in event.messages[-1]
-    assert event.messages[-1].count("/rp") == 1 and "/rp 开泰" in event.messages[-1]
+    gallery_bytes(event.messages[-1])
+    assert "开泰" in gallery_labels and "三阳开泰" in gallery_labels
+    assert [v for v in gallery_labels if "/rp" in v] == ["/rp 开泰"]
+    assert "预览暂缺" not in gallery_labels
     for code in ("开泰", "三阳开泰"):
         asyncio.run(plugin.rp(event, code))
         assert plugin.send_rendered_rp.await_args.kwargs["theme"] == "kekezi_cny_sheep"
@@ -1064,6 +1164,19 @@ def test_theme_page_save_preview_and_stale_edit(plugin, monkeypatch):
     assert preview["public_themes"] == ["kekezi_spring_garden", sheep]
     assert "开泰　三阳开泰（默认）" in preview["theme_list"]
     assert "春花　秘密花园" in preview["theme_list"]
+    assert "gallery" not in preview
+    web.request.json.return_value = {**data, "gallery": True}
+    gallery = asyncio.run(page.preview())
+    assert base64.b64decode(gallery["gallery"], validate=True) == main.render_gallery(
+        plugin.renderer, preview
+    )
+    web.request.json.return_value = {
+        **data,
+        "gallery": True,
+        "plan": {**data["plan"], "public_themes": []},
+    }
+    assert "gallery" not in asyncio.run(page.preview())
+    web.request.json.return_value = data
     data["festival_year"] = 2028
     assert asyncio.run(page.preview())["calendar"]["dates"][sheep] == []
     for value in [True, "2027", 1899, 2101]:

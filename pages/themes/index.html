@@ -74,6 +74,7 @@
         <div class="section-heading">
           <h2>允许用户选择 <span id="selected-count"></span></h2>
           <div class="actions">
+            <button id="preview-gallery" disabled>预览汇总图</button>
             <button id="select-all" class="link">全选</button>
             <button id="select-none" class="link">清空</button>
           </div>
@@ -87,7 +88,7 @@
             <div class="gallery" id="public-festivals"></div>
           </div>
           <details class="reply" id="reply" open>
-            <summary><code>/rp 主题</code> 回复预览 <small id="public-count"></small></summary>
+            <summary>开放代号 <small id="public-count"></small></summary>
             <small id="public-time"></small>
             <div id="public-reply" aria-live="polite"></div>
             <p>清空返回表会关闭手动点选。直接发送 <code>/rp</code> 仍按上方排期出图。</p>
@@ -128,6 +129,13 @@
     </div>
   </main>
 
+  <dialog id="gallery-dialog" aria-labelledby="gallery-title">
+    <form method="dialog" class="dialog-head">
+      <h2 id="gallery-title">/rp 主题 · 回复预览</h2>
+      <button aria-label="关闭预览" class="icon"><svg><use href="#close"/></svg></button>
+    </form>
+    <div id="gallery-result" aria-live="polite"></div>
+  </dialog>
   <dialog id="editor" aria-labelledby="edit-title">
     <form id="event-form">
       <div class="dialog-head">

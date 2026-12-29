@@ -26,6 +26,7 @@ if __package__:
         validate_query_limit,
     )
     from .rp_renderer_effects import RpImageRenderer
+    from .rp_theme_gallery import render_gallery
     from .rp_theme_page import ThemePage
 else:  # 兼容直接运行源码进行本地调试
     import rp_festivals
@@ -39,6 +40,7 @@ else:  # 兼容直接运行源码进行本地调试
         validate_query_limit,
     )
     from rp_renderer_effects import RpImageRenderer
+    from rp_theme_gallery import render_gallery
     from rp_theme_page import ThemePage
 
 
@@ -79,7 +81,7 @@ def _migrate_legacy_theme(config: AstrBotConfig) -> None:
         logger.warning(f"taiko_rp：本次已切换主题，未能保存迁移后的配置（{exc}）")
 
 
-@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.16.1")
+@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.17.0")
 class taikoRP(Star):
     """每日 RP、历史统计与可扩展宜忌内容库。"""
 
@@ -574,6 +576,22 @@ class taikoRP(Star):
             self.config, self.renderer.global_theme, public_only=True
         )
 
+    async def _send_theme_gallery(self, event: AstrMessageEvent) -> None:
+        selection = rp_themes.current_selection(self.config, self.renderer.global_theme)
+        pool = selection["public_themes"]
+        if pool:
+            try:
+                image = await asyncio.to_thread(
+                    render_gallery, self.renderer, selection
+                )
+                await event.send(event.chain_result([Comp.Image.fromBytes(image)]))
+                return
+            except Exception:  # noqa: BLE001 - 各平台发送失败的异常类型不同
+                logger.exception("发送 RP 主题汇总图失败，改发文字清单")
+        await event.send(
+            event.plain_result(rp_themes.theme_list(pool, selection["themes"]))
+        )
+
     def _festival_help(self, year: str) -> str:
         today = date.fromisoformat(LuckDatabase.today_string())
         if year and (
@@ -805,7 +823,7 @@ class taikoRP(Star):
         argument: str = "",
         detail_range: str = "",
     ):
-        """查看今日 RP。用 /rp 主题 查看当前可选主题，用 /rp 节日 查看春节日历。"""
+        """查看今日 RP。用 /rp 主题 查看主题汇总图，用 /rp 节日 查看春节日历。"""
         event.stop_event()
         normalized_action = action.strip().lower()
         if normalized_action == "积分":
@@ -836,15 +854,9 @@ class taikoRP(Star):
             return
         if normalized_action == "主题":
             if argument.strip() or detail_range.strip():
-                await event.send(event.plain_result("请单独发送 /rp 主题 查看清单。"))
+                await event.send(event.plain_result("请单独发送 /rp 主题 查看汇总图。"))
                 return
-            selection = rp_themes.current_selection(
-                self.config, self.renderer.global_theme
-            )
-            reply = rp_themes.theme_list(
-                selection["public_themes"], selection["themes"]
-            )
-            await event.send(event.plain_result(reply))
+            await self._send_theme_gallery(event)
             return
         if normalized_action in {"节日", "春节"}:
             reply = (

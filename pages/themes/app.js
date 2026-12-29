@@ -155,6 +155,7 @@ function result(info) {
   $("now").disabled = followNow;
   $("public-time").textContent = (followNow ? "当前" : "模拟") + " · " + info.when.replace("T", " ");
   $("public-count").textContent = "可选 " + info.public_themes.length + " 套";
+  $("preview-gallery").disabled = !info.public_themes.length;
   $("public-reply").textContent = info.theme_list;
   for (const box of $("public").querySelectorAll(".tile input")) {
     box.parentElement.classList.toggle("available", info.public_themes.includes(box.value));
@@ -162,6 +163,7 @@ function result(info) {
 }
 async function preview() {
   const id = ++requestId;
+  $("preview-gallery").disabled = true;
   const when = followNow ? null : $("when").value;
   $("now").disabled = followNow;
   try {
@@ -179,6 +181,27 @@ async function preview() {
     for (const tile of $("public").querySelectorAll(".available")) tile.classList.remove("available");
   }
 }
+$("preview-gallery").onclick = async () => {
+  const panel = el("div");
+  panel.append(el("p", "正在生成汇总图…"));
+  $("gallery-result").replaceChildren(panel);
+  $("gallery-dialog").showModal();
+  $("gallery-dialog").scrollTop = 0;
+  try {
+    const info = await bridge.apiPost("themes/preview", {
+      ...draft, when: $("when").value, gallery: true,
+    });
+    if (!info.gallery) throw Error("当前没有可指定的主题。");
+    const image = el("img");
+    image.alt = info.theme_list;
+    image.src = "data:image/jpeg;base64," + info.gallery;
+    await image.decode();
+    panel.replaceChildren(image);
+  } catch (err) {
+    panel.replaceChildren(el("p", err.message || "汇总图预览失败，请稍后重试。"));
+  }
+};
+$("gallery-dialog").onclose = () => $("gallery-result").replaceChildren();
 $("when").onchange = () => {
   followNow = false;
   festivalYear = Number($("when").value.slice(0, 4)) || null;

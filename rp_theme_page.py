@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import json
 from datetime import datetime
@@ -10,9 +11,11 @@ from datetime import datetime
 if __package__:
     from . import rp_festivals
     from . import rp_themes as themes
+    from .rp_theme_gallery import render_gallery
 else:
     import rp_festivals
     import rp_themes as themes
+    from rp_theme_gallery import render_gallery
 
 
 def _time(value: object) -> datetime:
@@ -171,6 +174,10 @@ class ThemePage:
                 when,
                 data.get("festival_year"),
             )
+            # 只在管理员主动预览图片时生成，常规勾选和每分钟刷新仍返回轻量数据。
+            if data.get("gallery") is True and result["public_themes"]:
+                image = await asyncio.to_thread(render_gallery, self.renderer, result)
+                result["gallery"] = base64.b64encode(image).decode("ascii")
         except (TypeError, ValueError) as exc:
             return error_response(str(exc))
         return json_response(result)

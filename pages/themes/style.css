@@ -94,7 +94,10 @@ nav button[aria-pressed=true]::after {content: ""; position: absolute; inset: au
 .public-layout h3:first-child {margin-top: 0}
 .reply {background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; position: sticky; top: 88px}
 .reply summary {cursor: pointer; font-weight: 600; font-size: 15px}
-.reply summary code {font: inherit; color: var(--brand)}
+.reply summary small {margin-left: 6px; color: var(--brand)}
+#gallery-dialog {padding: 0; width: min(700px, 95%)}
+#gallery-result p {padding: 24px; text-align: center}
+#gallery-result img {display: block; width: 100%}
 #public-reply {margin: 14px 0; border-radius: 12px; padding: 14px; background: var(--tint); white-space: pre-line; line-height: 1.8}
 .available::before {content: "可点选"; position: absolute; left: 8px; top: 8px; background: #087768; color: white; padding: 2px 7px; border-radius: 6px; font-size: 12px; font-weight: 600}
 @media(min-width: 791px) {

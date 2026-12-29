@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import random
+from collections.abc import Sequence
 from datetime import datetime
 from functools import lru_cache
 
@@ -78,6 +79,12 @@ def public_theme(code: str, pool: list[str]) -> str | None:
     return choices[0] if len(choices) == 1 else random.choice(choices)
 
 
+def example_command(pool: Sequence[str], defaults: Sequence[str]) -> str:
+    """汇总图和文字备用清单都只示范一条当前能使用的指令。"""
+    key = next((key for key in defaults if key in pool), pool[0])
+    return f"/rp {CATALOG[key][0]}"
+
+
 def theme_list(pool: list[str], defaults: list[str] | None = None) -> str:
     if not pool:
         return "当前没有可指定的主题。直接发送 /rp 查看今日 RP。"
@@ -95,8 +102,7 @@ def theme_list(pool: list[str], defaults: list[str] | None = None) -> str:
             if choices[0] in defaults:
                 label += "（默认）" if len(defaults) == 1 else "（默认候选）"
         lines.append(f"{code}　{label}")
-    example = next((key for key in defaults if key in pool), pool[0])
-    lines.append(f"示例：/rp {CATALOG[example][0]}")
+    lines.append(f"示例：{example_command(pool, defaults)}")
     return "\n".join(lines)
 
 

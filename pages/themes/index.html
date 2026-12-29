@@ -78,7 +78,7 @@
             <button id="select-none" class="link">清空</button>
           </div>
         </div>
-        <p>勾选后，主题只在对应排期内开放。用户只能指定清单中的主题，直接发送 <code>/rp</code> 也从中选图。</p>
+        <p>勾选允许普通用户点选的主题。常规主题可跨季使用，加入限时活动的主题和春节限定只在对应时段开放。</p>
         <div class="public-layout">
           <div>
             <h3>常规主题</h3>
@@ -87,17 +87,17 @@
             <div class="gallery" id="public-festivals"></div>
           </div>
           <details class="reply" id="reply" open>
-            <summary><code>/rp 主题</code> 回复预览</summary>
+            <summary><code>/rp 主题</code> 回复预览 <small id="public-count"></small></summary>
             <small id="public-time"></small>
             <div id="public-reply" aria-live="polite"></div>
-            <p>修改上方时间可预览其他日期。清单为空时，直接抽取仍使用全局主题。</p>
+            <p>清空返回表会关闭手动点选。直接发送 <code>/rp</code> 仍按上方排期出图。</p>
           </details>
         </div>
       </section>
       <section id="seasons" hidden>
         <div id="term-tabs" aria-label="选择季节"></div>
         <div class="section-heading">
-          <div><h2 id="pool-title"></h2><p>仅返回主题表中已勾选的主题生效。多套时等概率选一套，分数和签文不变。</p></div>
+          <div><h2 id="pool-title"></h2><p>设置当季默认出图，多套时等概率选一套。限时活动和节日限定优先。</p></div>
           <button id="clear" class="link">沿用全局主题</button>
         </div>
         <div class="gallery" id="pool"></div>
@@ -115,11 +115,11 @@
         </div>
         <div id="festival-list"></div>
         <p class="festival-note">年份只切换节日日历。点击公历日期可模拟当天中午的出图。节日按北京时间全天生效，除夕取正月初一的前一天。三阳开泰只在羊年正月初四开放。</p>
-        <p>限定主题也需在返回主题表勾选。管理员随时可以用 <code>/rp_test 93 开泰</code> 预览样卡。</p>
+        <p>启用后，节日当天优先使用限定主题。要允许用户点选，还需在返回主题表中勾选。管理员可随时用 <code>/rp_test 93 开泰</code> 预览。</p>
       </section>
       <section id="events" hidden>
         <div class="section-heading">
-          <div><h2>活动安排</h2><p>开启季节模式后，限时活动优先于节日和四季主题。时间重叠时，取首个有可用主题的活动。</p></div>
+          <div><h2>活动安排</h2><p>开启季节模式后，限时活动优先于节日和四季主题。活动重叠时，默认使用排在最前的生效活动，各活动已开放的主题都可点选。</p></div>
           <button id="add" class="primary"><svg><use href="#plus"/></svg>添加活动</button>
         </div>
         <div id="rules"></div>
@@ -142,7 +142,7 @@
         <div class="fields" id="dates"></div>
         <p id="range-tip"></p>
         <h3>活动主题</h3>
-        <p>至少勾选一套。只有返回主题表中已勾选的主题才会生效。</p>
+        <p>至少勾选一套，多套时随机出图。加入活动的主题仅在活动生效时可供用户点选，且需在返回主题表中勾选。</p>
         <div id="choices" class="gallery"></div>
       </div>
       <div class="dialog-foot">

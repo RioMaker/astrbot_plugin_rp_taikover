@@ -79,7 +79,7 @@ def _migrate_legacy_theme(config: AstrBotConfig) -> None:
         logger.warning(f"taiko_rp：本次已切换主题，未能保存迁移后的配置（{exc}）")
 
 
-@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.16.0")
+@register("taiko_rp", "Rio", "测一下 taiko 人品", "0.16.1")
 class taikoRP(Star):
     """每日 RP、历史统计与可扩展宜忌内容库。"""
 
@@ -838,9 +838,13 @@ class taikoRP(Star):
             if argument.strip() or detail_range.strip():
                 await event.send(event.plain_result("请单独发送 /rp 主题 查看清单。"))
                 return
-            await event.send(
-                event.plain_result(rp_themes.theme_list(self._public_themes()))
+            selection = rp_themes.current_selection(
+                self.config, self.renderer.global_theme
             )
+            reply = rp_themes.theme_list(
+                selection["public_themes"], selection["themes"]
+            )
+            await event.send(event.plain_result(reply))
             return
         if normalized_action in {"节日", "春节"}:
             reply = (

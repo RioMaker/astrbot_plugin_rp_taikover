@@ -96,7 +96,10 @@ nav button[aria-pressed=true]::after {content: ""; position: absolute; inset: au
 .reply summary {cursor: pointer; font-weight: 600; font-size: 15px}
 .reply summary code {font: inherit; color: var(--brand)}
 #public-reply {margin: 14px 0; border-radius: 12px; padding: 14px; background: var(--tint); white-space: pre-line; line-height: 1.8}
-.available::before {content: "生效中"; position: absolute; left: 8px; top: 8px; background: #087768; color: white; padding: 2px 7px; border-radius: 6px; font-size: 12px; font-weight: 600}
+.available::before {content: "可点选"; position: absolute; left: 8px; top: 8px; background: #087768; color: white; padding: 2px 7px; border-radius: 6px; font-size: 12px; font-weight: 600}
+@media(min-width: 791px) {
+  .reply {max-height: calc(100dvh - 104px); overflow: auto}
+}
 #term-tabs, .gallery {display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 15px}
 .public-layout .gallery {gap: 12px}
 .public-layout .caption {flex-wrap: wrap; padding: 9px 11px}

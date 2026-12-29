@@ -1,7 +1,7 @@
 {
     "GLOBAL_THEME": {
         "description": "全局主题",
-        "hint": "没有可用的活动、节日或四季主题时用它出图。普通用户只能指定「RP 主题 → 返回主题表」中已勾选且当前生效的主题。",
+        "hint": "没有生效的活动、节日或四季主题时用它出图。「RP 主题 → 返回主题表」只控制普通用户可以点选哪些主题。",
         "type": "string",
         "default": "default",
         "options": ["default", "kekezi_cosmos", "kekezi_winter", "kekezi_winter_gingerbread", "kekezi_winter_whale", "kekezi_summer", "kekezi_spring_train", "kekezi_spring_garden", "kekezi_spring_rabbit", "kekezi_autumn_maple", "kekezi_autumn_chestnut", "kekezi_autumn_moon"],
@@ -23,7 +23,7 @@
     },
     "SEASON_MODE": {
         "description": "季节模式",
-        "hint": "按北京时间立春、立夏、立秋、立冬切换。到侧栏「RP 主题」管理四季主题与限时活动。关闭时停用这两项，节日模式独立生效。",
+        "hint": "开启后，默认出图按限时活动、节日限定、四季主题、全局主题的顺序选择。关闭时停用四季和活动，节日模式独立生效。可到侧栏「RP 主题」管理排期。",
         "type": "bool",
         "default": false
     },

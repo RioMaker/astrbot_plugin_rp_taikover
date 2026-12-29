@@ -76,9 +76,10 @@ def test_public_selection_upgrade_empty_and_invalid_schedule():
     plan = themes.read_plan(config)
     assert plan["public_themes"] == list(themes.CATALOG)
     assert plan["seasons"] == old["seasons"]
-    assert themes.current_pool(config, themes.COSMOS, public_only=True) == [
-        themes.COSMOS
-    ]
+    assert themes.current_pool(config, themes.COSMOS, public_only=True) == list(
+        themes.THEME_NAMES
+    )
+    assert themes.current_pool(config, themes.COSMOS) == [themes.COSMOS]
     for raw in (json.dumps({**old, "public_themes": []}), "not json"):
         config["THEME_SCHEDULE"] = raw
         assert themes.current_pool(config, themes.COSMOS, public_only=True) == []
@@ -95,7 +96,7 @@ def test_bad_public_selection_is_rejected(value):
         themes.validate_plan({**themes.default_plan(), "public_themes": value})
 
 
-def test_filtered_season_dates_and_shortcuts(monkeypatch):
+def test_season_transition_changes_default_without_hiding_public_choices(monkeypatch):
     plan = themes.default_plan()
     allowed = [themes.WINTER_GINGERBREAD, themes.WINTER_WHALE]
     plan["public_themes"] = [*allowed, allowed[0], themes.AUTUMN_MOON]
@@ -103,27 +104,29 @@ def test_filtered_season_dates_and_shortcuts(monkeypatch):
     assert plan["public_themes"] == [*allowed, themes.AUTUMN_MOON]
     start = themes.season_starts(2027)["winter"]
     before = themes.resolve(plan, True, themes.DEFAULT, start - timedelta(seconds=1))
-    assert before["themes"] == before["public_themes"] == [themes.AUTUMN_MOON]
-    assert themes.public_theme("冬", before["public_themes"]) is None
     active = themes.resolve(plan, True, themes.DEFAULT, start)
-    assert active["themes"] == active["public_themes"] == allowed
+    assert before["themes"] == list(themes.AUTUMN)
+    assert active["themes"] == list(themes.WINTER)
+    assert before["public_themes"] == active["public_themes"] == plan["public_themes"]
     choose = Mock(return_value=allowed[1])
     monkeypatch.setattr(themes.random, "choice", choose)
-    listing = themes.theme_list(allowed)
+    listing = themes.theme_list(active["public_themes"], active["themes"])
     assert "冬饼　姜饼工坊" in listing and "冬鲸　极光鲸航" in listing
     assert "冬季随机（2 套）" in listing and listing.count("/rp") == 1
-    assert "冬雪" not in listing and "秋月" not in listing
-    for code in ("秋月", "秋", "默认", "冬雪"):
-        assert themes.public_theme(code, allowed) is None
+    assert "冬雪" not in listing and "秋月" in listing
+    assert listing.count("（默认候选）") == 2
+    assert themes.public_theme("秋", active["public_themes"]) == themes.AUTUMN_MOON
+    for code in ("春", "默认", "冬雪"):
+        assert themes.public_theme(code, active["public_themes"]) is None
     choose.assert_not_called()
-    assert themes.public_theme("冬", allowed) == allowed[1]
+    assert themes.public_theme("冬", active["public_themes"]) == allowed[1]
     choose.assert_called_once_with(tuple(allowed))
 
 
-def test_public_filter_skips_empty_events_and_holidays_in_priority_order():
+def test_overlapping_events_and_festival_share_listing_but_only_first_event_wins():
     plan = themes.default_plan()
     sheep = "kekezi_cny_sheep"
-    plan["public_themes"] = [themes.COSMOS, sheep, themes.SPRING_TRAIN]
+    plan["public_themes"] = [themes.COSMOS, sheep, themes.SPRING_TRAIN, themes.SUMMER]
     period = ("02-09T09:30", "02-09T09:35")
     plan["events"] = [
         event(*period, themes=[themes.SUMMER]),
@@ -131,20 +134,35 @@ def test_public_filter_skips_empty_events_and_holidays_in_priority_order():
     ]
 
     def pick(stamp):
-        result = themes.resolve(plan, True, themes.DEFAULT, at("2027-02-09T" + stamp))
-        assert result["themes"] == result["public_themes"]
-        return result["public_themes"]
+        return themes.resolve(plan, True, themes.DEFAULT, at("2027-02-09T" + stamp))
 
-    assert pick("09:29:59") == [sheep]
+    before = pick("09:29:59")
+    assert before["themes"] == [sheep]
+    assert before["public_themes"] == [sheep, themes.SPRING_TRAIN]
     active = pick("09:30:00")
-    assert active == [themes.COSMOS]
-    assert themes.public_theme("星", active) == themes.COSMOS
-    for code in ("开泰", "三阳开泰", "夏", "春车"):
-        assert themes.public_theme(code, active) is None
-    assert pick("09:35:59") == [themes.COSMOS]
-    assert pick("09:36:00") == [sheep]
-    plan["public_themes"].remove(sheep)
-    assert pick("09:36:00") == [themes.SPRING_TRAIN]
+    assert active["source"] == "event" and active["event"] == 0
+    assert active["themes"] == [themes.SUMMER]
+    assert active["public_themes"] == plan["public_themes"]
+    for code, key in zip(
+        ("星", "开泰", "春车", "夏"), plan["public_themes"], strict=True
+    ):
+        assert themes.public_theme(code, active["public_themes"]) == key
+    assert themes.public_theme("三阳开泰", active["public_themes"]) == sheep
+    assert pick("09:35:59")["themes"] == [themes.SUMMER]
+    after = pick("09:36:00")
+    assert (
+        after["themes"] == [sheep] and after["public_themes"] == before["public_themes"]
+    )
+
+    # 关闭手动点选不取消自动排期，节日、活动都能覆盖当季主题。
+    plan["public_themes"] = [themes.SPRING_TRAIN]
+    assert pick("09:31:00")["themes"] == [themes.SUMMER]
+    assert pick("09:36:00")["themes"] == [sheep]
+    assert pick("09:31:00")["public_themes"] == [themes.SPRING_TRAIN]
+    plan["festivals"].remove(sheep)
+    assert pick("09:36:00")["themes"] == list(themes.SPRING)
+    plan["events"][0]["enabled"] = False
+    assert pick("09:31:00")["event"] == 1
 
 
 def test_event_priority_inclusive_minutes_and_one_time_expiry():

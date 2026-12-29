@@ -66,7 +66,7 @@ def _preview(
     result = themes.resolve(
         plan, enabled, fallback, when, festival_enabled=festival_enabled
     )
-    result["theme_list"] = themes.theme_list(result["public_themes"])
+    result["theme_list"] = themes.theme_list(result["public_themes"], result["themes"])
     result["calendar"] = {
         "year": schedule.year,
         "zodiac": schedule.zodiac,

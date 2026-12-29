@@ -120,7 +120,7 @@ function mode() {
   if (draft.enabled) sources.push("四季主题");
   $("explain").textContent = sources.length
     ? [...sources, "全局主题"].join(" → ")
-    : "目前只使用全局主题。";
+    : "默认出图使用全局主题。";
 }
 $("enabled").onchange = () => {
   draft.enabled = $("enabled").checked;
@@ -149,11 +149,12 @@ function result(info) {
     : info.source === "festival" ? "节日限定"
     : info.source === "season" ? seasons[info.season] + "季"
     : draft.enabled ? seasons[info.season] + "季沿用全局" : "全局";
-  $("source").textContent = (followNow ? "当前出图" : "模拟出图") + " · 北京时间 · " + origin;
+  $("source").textContent = (followNow ? "默认出图" : "模拟默认出图") + " · 北京时间 · " + origin;
   $("outcome").textContent = (info.themes.length > 1 ? "随机 · " : "") + info.themes.map(k => names.get(k)).join("、");
   $("cover").dataset.key = info.themes[0];
   $("now").disabled = followNow;
   $("public-time").textContent = (followNow ? "当前" : "模拟") + " · " + info.when.replace("T", " ");
+  $("public-count").textContent = "可选 " + info.public_themes.length + " 套";
   $("public-reply").textContent = info.theme_list;
   for (const box of $("public").querySelectorAll(".tile input")) {
     box.parentElement.classList.toggle("available", info.public_themes.includes(box.value));
@@ -173,6 +174,7 @@ async function preview() {
     $("outcome").textContent = err.message || "预览失败";
     $("cover").removeAttribute("data-key");
     $("public-time").textContent = "";
+    $("public-count").textContent = "";
     $("public-reply").textContent = "暂时无法预览，请检查上方时间和设置。";
     for (const tile of $("public").querySelectorAll(".available")) tile.classList.remove("available");
   }
